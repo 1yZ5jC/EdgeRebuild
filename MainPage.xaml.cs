@@ -96,9 +96,14 @@ namespace EdgeRebuild
         private DispatcherTimer? _pageKeyTimer;
         private bool _pageKeyPolling;
 
+        // ---- 宿主级触摸板回退：页面 wheel 未到达时，XAML 可达区域仍能捕获横向轮 ----
+        private readonly TouchpadSwipeDetector _hostSwipeDetector = new TouchpadSwipeDetector();
+        private bool _hostSwipeDiagLogged;
+
         public MainPage()
         {
             this.InitializeComponent();
+            RootGrid.PointerWheelChanged += OnRootPointerWheelChanged;
             // 本地 EPUB/PDF 拖放：统一挂在根布局上；handledEventsToo=true 以接收
             // WebView/标签条等子元素已处理的拖放事件。
             RootGrid.AllowDrop = true;
@@ -257,6 +262,7 @@ namespace EdgeRebuild
             this.KeyUp -= OnWindowKeyUp;
             _pageKeyTimer?.Stop();
             _pageKeyTimer = null;
+            RootGrid.PointerWheelChanged -= OnRootPointerWheelChanged;
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -746,7 +752,7 @@ namespace EdgeRebuild
         }
 
         // ---- 页面内快捷键的统一处理（CoreWindow 钩子、WebView2 消息、EdgeHTML marker 轮询共用） ----
-        private void HandlePageKey(PageShortcutKey key)
+        private void HandlePageKey(PageShortcutKey key, string source = "page")
         {
             switch (key)
             {
@@ -802,15 +808,82 @@ namespace EdgeRebuild
                 case PageShortcutKey.SwipeBack:
                     {
                         var backTab = _tabManager?.CurrentTab;
-                        if (backTab != null && backTab.CanGoBack) _ = backTab.GoBackAsync();
+                        if (backTab == null || !backTab.CanGoBack)
+                        {
+                            Services.Diagnostics.Log($"[Gesture] 滑动后退跳过 source={source} canGoBack=false");
+                            break;
+                        }
+                        if (!SwipeGestureGate.TryAccept(700))
+                        {
+                            Services.Diagnostics.Log($"[Gesture] 滑动后退去重忽略 source={source}");
+                            break;
+                        }
+                        Services.Diagnostics.Log($"[Gesture] 滑动后退 source={source}");
+                        _ = backTab.GoBackAsync();
                         break;
                     }
                 case PageShortcutKey.SwipeForward:
                     {
                         var forwardTab = _tabManager?.CurrentTab;
-                        if (forwardTab != null && forwardTab.CanGoForward) _ = forwardTab.GoForwardAsync();
+                        if (forwardTab == null || !forwardTab.CanGoForward)
+                        {
+                            Services.Diagnostics.Log($"[Gesture] 滑动前进跳过 source={source} canGoForward=false");
+                            break;
+                        }
+                        if (!SwipeGestureGate.TryAccept(700))
+                        {
+                            Services.Diagnostics.Log($"[Gesture] 滑动前进去重忽略 source={source}");
+                            break;
+                        }
+                        Services.Diagnostics.Log($"[Gesture] 滑动前进 source={source}");
+                        _ = forwardTab.GoForwardAsync();
                         break;
                     }
+            }
+        }
+
+        /// <summary>
+        /// 宿主级触摸板回退：WebView 内容区通常不向 XAML 冒泡指针事件，
+        /// 但部分环境（窗口边缘、XAML 覆盖层、WebView2 组合输入）仍能收到横向轮。
+        /// 与页面桥共用 SwipeGestureGate，避免同一手势后退两次。
+        /// </summary>
+        private void OnRootPointerWheelChanged(object sender, PointerRoutedEventArgs e)
+        {
+            if (!IsFocusedWindow()) return;
+            var tab = _tabManager?.CurrentTab;
+            var view = tab?.ViewElement;
+            if (view == null || view.ActualWidth <= 0 || view.ActualHeight <= 0) return;
+
+            var point = e.GetCurrentPoint(RootGrid);
+            var props = point.Properties;
+            if (!props.IsHorizontalMouseWheel) return;
+            if (!IsPointOverView(point.Position, view, RootGrid)) return;
+
+            if (!_hostSwipeDiagLogged)
+            {
+                _hostSwipeDiagLogged = true;
+                Services.Diagnostics.Log($"[Gesture] 宿主横向轮 delta={props.MouseWheelDelta} engine={tab!.Engine}");
+            }
+
+            var key = _hostSwipeDetector.Add(props.MouseWheelDelta, NowMs());
+            if (key == null) return;
+            e.Handled = true;
+            HandlePageKey(key.Value, "host");
+        }
+
+        private static long NowMs() => DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+
+        private static bool IsPointOverView(Point pt, FrameworkElement view, FrameworkElement root)
+        {
+            try
+            {
+                Rect bounds = view.TransformToVisual(root).TransformBounds(
+                    new Rect(0, 0, view.ActualWidth, view.ActualHeight));
+                return bounds.Contains(pt);
+            }
+            catch
+            {
+                return false;
             }
         }
 

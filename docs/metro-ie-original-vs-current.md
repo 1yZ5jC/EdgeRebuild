@@ -118,7 +118,7 @@ IE10 与 IE11 的标签入口形态不同：IE10 更接近顶部缩略图/AppBar
 - **底部 Tabs 面板（C1）**：命令栏/标签条“…”的“标签视图”默认打开地址栏上方的底部面板（`MetroTabsPanelControl`，Flyout 承载）：标题栏 `+` / `…` / 关闭，`…` 内提供“全屏标签视图”（原三列网格）与“关闭所有标签”；横向缩略图列表，活动项蓝框；当前标签显示实时缩略图，后台标签显示 favicon + 标题（避免临时显示后台 WebView 造成 airspace 闪烁）；Esc/点外部/关闭按钮收起，选中标签后切换并收起。底缘上滑改为：底栏隐藏时先唤出底栏，底栏已显示再打开命令栏。
 - **阅读视图按钮（B3）**：地址栏新增阅读按钮，仅在页面像文章（`ReaderService.IsArticleLikelyAsync` 轻量检测）或正在阅读时显示；点击进入/退出阅读模式，图标随阅读状态高亮，与“更多”菜单和 Ctrl+Shift+R 同步。检测按标签 + URL 缓存可用结果，页面加载开始即收起旧状态。
 - **全屏沉浸（B4）**：进入全屏先收起设置/收藏/标签面板与命令栏，并隐藏底栏；右键或底缘上滑临时唤出底栏，Esc 先收底栏、再按一次退出全屏；退出全屏恢复常显底栏。全屏下忽略“始终显示地址栏和标签”的常显设置。
-- **页面内左右滑动（B2）**：`PageGestureBridge` 在页面内监听触摸与触摸板，WebView2 经 `postMessage`、EdgeHTML 经 marker 轮询回传 `swb`/`swf`，主窗口与 Metro 共用 `SwipeBack`/`SwipeForward` 处理；右滑后退、左滑前进。触摸：水平 ≥80px、垂直 ≤40px、900ms 内；触摸板：横向 `wheel` 累计 ≥120px、至少 2 次事件、350ms 内，触发后 700ms 冷却（负 `deltaX` 为后退）。跳过输入框、横向可滚动祖先与页面横向溢出，降低与轮播/表格冲突；WebView2 原生滑动导航已关闭，避免同一次手势后退两次。
+- **页面内左右滑动（B2）**：`PageGestureBridge` 在页面内监听触摸与触摸板，WebView2 经 `postMessage`、EdgeHTML 经 marker 轮询回传 `swb`/`swf`，主窗口与 Metro 共用 `SwipeBack`/`SwipeForward` 处理；右滑后退、左滑前进。触摸：水平 ≥80px、垂直 ≤40px、900ms 内；触摸板：同时监听 `wheel` 与旧式 `mousewheel`，按 `deltaMode` 归一为像素后累计 ≥64px、至少 2 次事件（单次 ≥160px 可立即触发），600ms 窗口、700ms 冷却（负 `deltaX` 为后退）。宿主 XAML 横向轮兜底覆盖事件冒泡到 XAML 的情况，与页面桥共用 `SwipeGestureGate` 去重。跳过输入框与 canvas/video；触摸与触摸板都在方向确定后检查横向可滚动祖先与页面横向溢出，仅在滚动边缘允许过滚导航，降低与轮播/表格冲突；WebView2 原生滑动导航已关闭，避免同一次手势后退两次。实机排查时可看 crash.log 中每页首次 `[Gesture] 页面轮 swa:`（带横向分量）与 `swd:`（横向占优）记录。
 - **Metro 地址栏提交**：在地址栏输入网址/搜索词或选择建议后导航当前标签，不再强制新建标签；只有没有活动标签时才新建。底栏 `+` 与 Ctrl+T 仍用于新建标签。
 - **仍待验证**：触摸/触摸板左右滑动实机（主窗口/Metro、双引擎）、真实 1809 回归复验。
 
@@ -287,16 +287,27 @@ IE10 与 IE11 的标签入口形态不同：IE10 更接近顶部缩略图/AppBar
   `GoBackAsync`/`GoForwardAsync`。
   - **触摸**：监听 `touchstart`/`touchmove`/`touchend`，鼠标与触控笔不触发；起手离左右边缘
     24px 内不接管；水平位移 ≥80px、垂直位移 ≤40px 且全程 <900ms 才触发。
-  - **触摸板**：监听横向 `wheel` 过滚，累计 ≥120px、至少 2 次事件、350ms 内触发；
-    负 `deltaX` 为后退、正为前进，触发后 700ms 冷却。`Shift+滚轮`、Ctrl/Alt/Meta 组合跳过。
-  - **防误触**：输入框/可编辑区、canvas/video、祖先横向可滚动区域、页面自身横向溢出时跳过；
-    本地 EPUB/PDF 阅读器（`epubreader.local` / `pdfviewer.local` / `ms-local-stream:`）、
-    网页自身 HTML 全屏、iframe 内文档不接管。
+  - **触摸板**：同时监听横向 `wheel` 与旧式 `mousewheel`（`wheelDeltaX`），
+    `deltaMode` 为行/页时换算成像素；累计 ≥64px、至少 2 次事件（单次 ≥160px 可立即触发），
+    600ms 窗口内有效，负 `deltaX` 为后退、正为前进，触发后 700ms 冷却。
+    `Shift+滚轮`、Ctrl/Alt/Meta 组合跳过。
+  - **宿主兜底**：主窗口/Metro 的 XAML 内容区也监听横向 `PointerWheelChanged`，
+    用 `TouchpadSwipeDetector` 累计，并通过 `SwipeGestureGate` 与页面桥去重；
+    覆盖 WebView 输入冒泡到 XAML 的环境，不替代页面桥。
+  - **诊断**：每页首次带横向分量的轮事件回传 `swa:`，首次横向占优事件回传 `swd:`，
+    宿主写入 crash.log 的 `[Gesture] 页面轮 ...` 行，用于确认事件是否到达页面及 delta 符号。
+  - **防误触**：输入框/可编辑区、canvas/video 跳过；触摸与触摸板都在方向确定后
+    检查祖先横向可滚动区域与页面自身横向溢出，内容还能继续滚动时不接管，
+    到达滚动边缘后才允许过滚导航；本地 EPUB/PDF 阅读器
+    （`epubreader.local` / `pdfviewer.local` / `ms-local-stream:`）、网页自身 HTML 全屏、
+    iframe 内文档不接管。
   - **避免双触发**：WebView2 的 `IsSwipeNavigationEnabled` 设为 `false`，由页面桥统一处理。
 - **验收**：触摸与触摸板右滑后退、左滑前进；主窗口与 Metro、EdgeHTML 与 WebView2 分别验证；
   不与横向滚动/轮播冲突；鼠标拖拽、Shift+滚轮不触发。**待实机验证。**
 - **风险**：中高。`touch`/`wheel` 事件可能被引擎/页面消费；transform 轮播无法通过 overflow
   检测，仍可能误触发；触摸板方向若与系统滚动方向设置相反，需实机确认后调整符号。
+  若 crash.log 完全没有 `[Gesture] 页面轮` 行，说明引擎未把横向轮事件交给页面，
+  宿主 XAML 通常也收不到（WebView 内容区独立输入）；此时需改用引擎原生手势或接受限制。
 
 #### B3. 阅读视图地址栏按钮（已实现）
 

@@ -122,7 +122,15 @@ namespace EdgeRebuild.Core
             var raw = await ExecuteScriptAsync("(window.__edgKeyMarker)||''");
             if (string.IsNullOrEmpty(raw) || raw == "\"\"") return "";
             _ = ExecuteScriptAsync("window.__edgKeyMarker='';");
-            return raw.Trim('"');
+            string value = raw.Trim('"');
+            if (value.StartsWith("swd:", StringComparison.Ordinal)
+                || value.StartsWith("swa:", StringComparison.Ordinal))
+            {
+                // 每页首次轮事件诊断：确认触摸板事件是否到达页面及分量/符号
+                Services.Diagnostics.Log("[Gesture] 页面轮 " + value);
+                return "";
+            }
+            return value;
         }
 
         /// <summary>

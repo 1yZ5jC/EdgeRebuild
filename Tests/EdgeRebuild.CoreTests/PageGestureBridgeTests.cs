@@ -35,6 +35,9 @@ namespace EdgeRebuild.CoreTests
             Assert.Contains("'swb'", script);
             Assert.Contains("'swf'", script);
             Assert.Contains("send(m)", script);
+            Assert.Contains("canScrollX(tstart, dir)", script);
+            Assert.Contains("docCanScrollX(dir)", script);
+            Assert.DoesNotContain("canScrollXAny", script);
         }
 
         [Fact]
@@ -54,10 +57,17 @@ namespace EdgeRebuild.CoreTests
             string script = PageGestureBridge.BuildSwipeScript("send");
 
             Assert.Contains("addEventListener('wheel'", script);
+            Assert.Contains("addEventListener('mousewheel'", script);
             Assert.Contains("deltaX", script);
+            Assert.Contains("wheelDeltaX", script);
             Assert.Contains("deltaMode", script);
+            Assert.Contains("mode === 1", script);
             Assert.Contains("shiftKey", script);
             Assert.Contains("wc >= 2", script);
+            Assert.Contains("canScrollX(e.target, dir)", script);
+            Assert.Contains("docCanScrollX(dir)", script);
+            Assert.Contains("swd:", script);
+            Assert.Contains("swa:", script);
         }
 
         [Fact]

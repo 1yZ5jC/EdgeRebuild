@@ -1,0 +1,68 @@
+using System;
+
+namespace EdgeRebuild.Core
+{
+    /// <summary>
+    /// 宿主级触摸板横向轮累计器（与页面脚本中的 wheel 逻辑保持一致）。
+    /// 只处理已由调用方确认位于网页内容区内的横向轮事件；
+    /// 正 delta 为向右（前进），负 delta 为向左（后退）。
+    /// 纯逻辑、无 WinRT 依赖，可被单元测试项目直接链接。
+    /// </summary>
+    public sealed class TouchpadSwipeDetector
+    {
+        public const int Threshold = 64;       // 触发阈值（像素）
+        public const int WindowMs = 600;       // 连续事件窗口
+        public const int CooldownMs = 700;     // 触发后冷却
+        private const int SingleEventThreshold = 160;   // 单次大位移也允许触发，兼容合并事件
+
+        private long _accumulated;
+        private int _count;
+        private long _lastMs;
+        private long _lockUntil;
+
+        /// <summary>加入一个横向轮 delta，返回应执行的导航键；未达阈值返回 null。</summary>
+        public PageShortcutKey? Add(int delta, long nowMs)
+        {
+            if (nowMs < _lastMs) Reset();   // 时钟回退：丢弃旧状态
+            if (nowMs < _lockUntil) return null;
+            if (delta == 0) return null;
+
+            if (_count > 0 && nowMs - _lastMs > WindowMs)
+            {
+                _accumulated = 0;
+                _count = 0;
+            }
+
+            // 方向改变：上一段手势作废，从新方向重新累计
+            if ((_accumulated > 0 && delta < 0) || (_accumulated < 0 && delta > 0))
+            {
+                _accumulated = 0;
+                _count = 0;
+            }
+
+            _lastMs = nowMs;
+            _accumulated += delta;
+            _count++;
+
+            long magnitude = Math.Abs(_accumulated);
+            if (magnitude < Threshold) return null;
+            if (_count < 2 && magnitude < SingleEventThreshold) return null;
+
+            PageShortcutKey result = _accumulated < 0
+                ? PageShortcutKey.SwipeBack
+                : PageShortcutKey.SwipeForward;
+            _accumulated = 0;
+            _count = 0;
+            _lockUntil = nowMs + CooldownMs;
+            return result;
+        }
+
+        public void Reset()
+        {
+            _accumulated = 0;
+            _count = 0;
+            _lastMs = 0;
+            _lockUntil = 0;
+        }
+    }
+}

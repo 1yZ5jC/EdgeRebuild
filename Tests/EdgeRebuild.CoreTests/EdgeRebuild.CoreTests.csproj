@@ -21,6 +21,8 @@
     <Compile Include="..\..\Core\FavoriteFolderTree.cs" Link="Core\FavoriteFolderTree.cs" />
     <Compile Include="..\..\Core\PageKeyMarkers.cs" Link="Core\PageKeyMarkers.cs" />
     <Compile Include="..\..\Core\PageGestureBridge.cs" Link="Core\PageGestureBridge.cs" />
+    <Compile Include="..\..\Core\TouchpadSwipeDetector.cs" Link="Core\TouchpadSwipeDetector.cs" />
+    <Compile Include="..\..\Core\SwipeGestureGate.cs" Link="Core\SwipeGestureGate.cs" />
   </ItemGroup>
 
   <!-- 历史构建可能把中间目录设为 tempobj；其中的生成文件（AssemblyInfo 等）

@@ -57,6 +57,10 @@ namespace EdgeRebuild.Metro
 
         private bool _shutdownDone;   // 关闭清理幂等标志
 
+        // ---- 宿主级触摸板回退（与主窗口一致；页面桥仍是主路径） ----
+        private readonly TouchpadSwipeDetector _hostSwipeDetector = new TouchpadSwipeDetector();
+        private bool _hostSwipeDiagLogged;
+
         /// <summary>
         /// 显式关闭清理：AppWindow.Closed 时由 WindowManager 直接调用
         /// （窗口销毁后 Unloaded 不一定触发，不能依赖事件）。
@@ -80,12 +84,14 @@ namespace EdgeRebuild.Metro
                 }
             }
             Safe("轮询定时器", () => { _stripRefreshTimer.Stop(); _ctxPollTimer.Stop(); });
+            Safe("宿主滑动事件", () => ContentPanel.PointerWheelChanged -= OnContentPointerWheelChanged);
             Safe("标签释放", () => _tabManager?.DisposeAll());
         }
 
         public MetroPage()
         {
             InitializeComponent();
+            ContentPanel.PointerWheelChanged += OnContentPointerWheelChanged;
             CreateTabsPanel();
 
             // AppWindow（同线程）没有 Activated 事件：焦点变化时上报槽位，
@@ -323,7 +329,7 @@ namespace EdgeRebuild.Metro
             };
             _tabManager.ContextMenuRequested += OnTabContextMenuRequested;
             _tabManager.NtpSearchRequested += OnNtpSearchRequested;   // 经典 NTP 搜索（WebView2 postMessage 通道）
-            _tabManager.PageKeyPressed += OnMetroPageKey;             // 焦点在网页内容内的快捷键（WebView2 消息桥）
+            _tabManager.PageKeyPressed += key => OnMetroPageKey(key); // 焦点在网页内容内的快捷键（WebView2 消息桥）
             _tabManager.TabScrolled += OnTabScrolled;                 // 滚动感知底栏自动隐藏（IE11 Modern 行为）
             SyncCtxPolling();   // R2-2：初始状态同步（首个标签可能就是 EdgeHTML）
 
@@ -1275,6 +1281,47 @@ namespace EdgeRebuild.Metro
                 _edgeSwipePointerId = null;
         }
 
+        // 宿主级触摸板回退（页面桥仍是主路径）：仅当前标签内容区内的横向轮参与，
+        // 与页面桥共用 SwipeGestureGate，避免同一次手势后退两次。
+        private void OnContentPointerWheelChanged(object sender, PointerRoutedEventArgs e)
+        {
+            var tab = _tabManager?.CurrentTab;
+            var view = tab?.ViewElement;
+            if (view == null || view.ActualWidth <= 0 || view.ActualHeight <= 0) return;
+
+            var point = e.GetCurrentPoint(ContentPanel);
+            var props = point.Properties;
+            if (!props.IsHorizontalMouseWheel) return;
+            if (!IsPointOverView(point.Position, view, ContentPanel)) return;
+
+            if (!_hostSwipeDiagLogged)
+            {
+                _hostSwipeDiagLogged = true;
+                Services.Diagnostics.Log($"[Gesture] Metro 宿主横向轮 delta={props.MouseWheelDelta} engine={tab!.Engine}");
+            }
+
+            var key = _hostSwipeDetector.Add(props.MouseWheelDelta, NowMs());
+            if (key == null) return;
+            e.Handled = true;
+            OnMetroPageKey(key.Value, "host");
+        }
+
+        private static long NowMs() => DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+
+        private static bool IsPointOverView(Point pt, FrameworkElement view, FrameworkElement root)
+        {
+            try
+            {
+                Rect bounds = view.TransformToVisual(root).TransformBounds(
+                    new Rect(0, 0, view.ActualWidth, view.ActualHeight));
+                return bounds.Contains(pt);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private static bool IsWithinElement(DependencyObject? src, DependencyObject target)
         {
             DependencyObject? cur = src;
@@ -1325,7 +1372,7 @@ namespace EdgeRebuild.Metro
 
         // 焦点在网页内容内时的快捷键（WebView2 走事件桥、EdgeHTML 走上方轮询；
         // 焦点在 Chrome 区时由 Page_KeyDown 处理，两条路径不会重叠）
-        private void OnMetroPageKey(PageShortcutKey key)
+        private void OnMetroPageKey(PageShortcutKey key, string source = "page")
         {
             switch (key)
             {
@@ -1369,13 +1416,35 @@ namespace EdgeRebuild.Metro
                 case PageShortcutKey.SwipeBack:
                     {
                         var backTab = _tabManager?.CurrentTab;
-                        if (backTab != null && backTab.CanGoBack) _ = backTab.GoBackAsync();
+                        if (backTab == null || !backTab.CanGoBack)
+                        {
+                            Services.Diagnostics.Log($"[Gesture] Metro 滑动后退跳过 source={source} canGoBack=false");
+                            break;
+                        }
+                        if (!SwipeGestureGate.TryAccept(700))
+                        {
+                            Services.Diagnostics.Log($"[Gesture] Metro 滑动后退去重忽略 source={source}");
+                            break;
+                        }
+                        Services.Diagnostics.Log($"[Gesture] Metro 滑动后退 source={source}");
+                        _ = backTab.GoBackAsync();
                         break;
                     }
                 case PageShortcutKey.SwipeForward:
                     {
                         var forwardTab = _tabManager?.CurrentTab;
-                        if (forwardTab != null && forwardTab.CanGoForward) _ = forwardTab.GoForwardAsync();
+                        if (forwardTab == null || !forwardTab.CanGoForward)
+                        {
+                            Services.Diagnostics.Log($"[Gesture] Metro 滑动前进跳过 source={source} canGoForward=false");
+                            break;
+                        }
+                        if (!SwipeGestureGate.TryAccept(700))
+                        {
+                            Services.Diagnostics.Log($"[Gesture] Metro 滑动前进去重忽略 source={source}");
+                            break;
+                        }
+                        Services.Diagnostics.Log($"[Gesture] Metro 滑动前进 source={source}");
+                        _ = forwardTab.GoForwardAsync();
                         break;
                     }
             }

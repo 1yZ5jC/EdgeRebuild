@@ -259,6 +259,13 @@ namespace EdgeRebuild.Core
                 Scrolled?.Invoke(msg.Substring("scroll:".Length));   // "down|123" / "up|45"
                 return;
             }
+            if (msg.StartsWith("swd:", StringComparison.Ordinal)
+                || msg.StartsWith("swa:", StringComparison.Ordinal))
+            {
+                // 每页首次轮事件诊断：确认触摸板事件是否到达页面及分量/符号
+                Diagnostics.Log("[Gesture] 页面轮 " + msg);
+                return;
+            }
             var key = ParsePageKey(msg);
             if (key.HasValue)
                 PageShortcutKeyPressed?.Invoke(key.Value);
