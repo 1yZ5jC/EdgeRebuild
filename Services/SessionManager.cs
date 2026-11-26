@@ -1,5 +1,6 @@
 ﻿using EdgeRebuild.Core;
 using SQLite;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -22,6 +23,17 @@ namespace EdgeRebuild.Services
         // 多窗口会话槽位：0 = 主窗口，1..n = AppWindow 副主窗口（按创建序复用）。
         // sqlite-net CreateTableAsync 会为已存在的表自动补列（ALTER TABLE ADD COLUMN）。
         public int Slot { get; set; }
+
+        // 宿主侧前进/后退历史（每行一个 URL）与当前索引。
+        // 新增列由 sqlite-net 自动补；旧记录为空时回退到 Url 单条历史。
+        public string HistoryUrls { get; set; } = "";
+        public int HistoryIndex { get; set; } = -1;
+    }
+
+    public sealed class SessionHistorySnapshot
+    {
+        public List<string> Urls { get; } = new List<string>();
+        public int Index { get; set; } = -1;
     }
 
     /// <summary>
@@ -55,7 +67,11 @@ namespace EdgeRebuild.Services
                     Engine = t.Tab.Engine == EngineType.WebView2 ? "WebView2" : "EdgeHtml",
                     IsPinned = t.IsPinned,
                     Position = i,
-                    Slot = slot
+                    Slot = slot,
+                    HistoryUrls = t.Tab.HistoryUrls.Count > 0
+                        ? string.Join("\n", t.Tab.HistoryUrls)
+                        : (!string.IsNullOrEmpty(t.Tab.CurrentUrl) ? t.Tab.CurrentUrl : (t.FallbackUrl ?? "")),
+                    HistoryIndex = t.Tab.HistoryUrls.Count > 0 ? t.Tab.HistoryIndex : 0
                 }).ToList();
             }
 
@@ -103,6 +119,40 @@ namespace EdgeRebuild.Services
                     .ToListAsync();
             }
             catch { return new List<SessionTabRecord>(); }
+        }
+
+        /// <summary>
+        /// 解析一条会话记录的宿主历史。旧记录没有 HistoryUrls 时退化为当前 URL 单条；
+        /// 索引越界时夹到末尾，避免恢复出无效的前进/后退状态。
+        /// </summary>
+        public static SessionHistorySnapshot GetHistory(SessionTabRecord record)
+        {
+            var snapshot = new SessionHistorySnapshot();
+            if (record == null) return snapshot;
+
+            if (!string.IsNullOrEmpty(record.HistoryUrls))
+            {
+                foreach (string part in record.HistoryUrls.Split('\n'))
+                {
+                    string url = part.Trim();
+                    if (url.Length > 0) snapshot.Urls.Add(url);
+                }
+            }
+
+            if (snapshot.Urls.Count == 0 && !string.IsNullOrEmpty(record.Url))
+                snapshot.Urls.Add(record.Url);
+
+            if (snapshot.Urls.Count == 0)
+            {
+                snapshot.Index = -1;
+                return snapshot;
+            }
+
+            int index = record.HistoryIndex;
+            if (index < 0) index = 0;
+            if (index >= snapshot.Urls.Count) index = snapshot.Urls.Count - 1;
+            snapshot.Index = index;
+            return snapshot;
         }
 
         /// <summary>读取存在持久化数据的全部非主窗口槽位号（用于启动重建副窗口）。</summary>

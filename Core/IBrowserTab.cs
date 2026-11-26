@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Windows.UI.Xaml;
 
@@ -15,6 +16,11 @@ namespace EdgeRebuild.Core
         string EngineIcon { get; }
         string Title { get; }
         string FaviconUri { get; }
+
+        // 宿主侧导航历史：引擎原生历史无法跨会话保存，标签页自己维护并持久化。
+        IReadOnlyList<string> HistoryUrls { get; }
+        int HistoryIndex { get; }
+        void RestoreHistory(IReadOnlyList<string>? urls, int index);
 
         bool IsSuspended { get; }
         Task SuspendAsync();

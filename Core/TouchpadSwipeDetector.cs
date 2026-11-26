@@ -10,10 +10,10 @@ namespace EdgeRebuild.Core
     /// </summary>
     public sealed class TouchpadSwipeDetector
     {
-        public const int Threshold = 64;       // 触发阈值（像素）
+        public const int Threshold = 96;       // 触发阈值（横向轮累计）
         public const int WindowMs = 600;       // 连续事件窗口
-        public const int CooldownMs = 700;     // 触发后冷却
-        private const int SingleEventThreshold = 160;   // 单次大位移也允许触发，兼容合并事件
+        public const int CooldownMs = 1000;    // 触发后冷却
+        private const int SingleEventThreshold = 240;   // 单次大位移也允许触发，兼容合并事件
 
         private long _accumulated;
         private int _count;

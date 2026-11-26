@@ -17,19 +17,24 @@ namespace EdgeRebuild.Core
         private bool _disposed = false;
         private bool _metroHome = false;
         private bool _inPrivate = false;
+        private bool _hostHistoryNavigating;
+        private bool _historyRestorePending;
+        private readonly BrowserHistoryTracker _history = new BrowserHistoryTracker();
 
         public static event Action<string>? DownloadRequested;
 
         public string Id { get; } = Guid.NewGuid().ToString();
         public FrameworkElement ViewElement => _webView;
-        public bool CanGoBack => _webView?.CanGoBack ?? false;
-        public bool CanGoForward => _webView?.CanGoForward ?? false;
+        public bool CanGoBack => _history.CanGoBack || (!_history.EngineHistoryPartial && (_webView?.CanGoBack ?? false));
+        public bool CanGoForward => _history.CanGoForward || (!_history.EngineHistoryPartial && (_webView?.CanGoForward ?? false));
         public string CurrentUrl => _webView?.Source?.ToString() ?? "";
         public EngineType Engine => EngineType.EdgeHtml;
         public string EngineIcon => "🌐";
         public string Title => _title;
         public string FaviconUri => _faviconUri;
         public bool IsSuspended => false;
+        public IReadOnlyList<string> HistoryUrls => _history.Urls;
+        public int HistoryIndex => _history.Index;
 
         public event Action<string>? TitleChanged;
         public event Action<string>? UrlChanged;
@@ -184,6 +189,7 @@ namespace EdgeRebuild.Core
 
             string[] exts = { ".exe", ".zip", ".rar", ".7z", ".pdf", ".epub", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".mp3", ".mp4", ".avi", ".mkv", ".apk", ".msi", ".tar", ".gz", ".bz2", ".dmg", ".iso" };
             string url = args.Uri?.ToString() ?? "";
+            if (!_hostHistoryNavigating) _history.ObserveNavigationStart(url);
             // 仅拦截网络地址：本地阅读器自身页面（ms-appx-web reader.html?file=...&src=xxx.epub）
             // 整串以 .epub 结尾，若一并拦截会被误当成下载，导致阅读器永远打不开。
             bool isNetworkUrl = args.Uri != null
@@ -204,7 +210,10 @@ namespace EdgeRebuild.Core
 
             if (args.IsSuccess)
             {
-                UrlChanged?.Invoke(args.Uri?.ToString() ?? "");
+                _hostHistoryNavigating = false;
+                string url = args.Uri?.ToString() ?? "";
+                UpdateHistoryAfterNavigation(url);
+                UrlChanged?.Invoke(url);
                 UpdateTitle();
                 CheckNavigationState();
                 // favicon 提取由 OnDOMContentLoaded 和此处共同完成
@@ -212,6 +221,9 @@ namespace EdgeRebuild.Core
             }
             else
             {
+                _hostHistoryNavigating = false;
+                _historyRestorePending = false;
+                _history.CancelStep();
                 // 失败时也尝试获取 favicon（可能页面有错误但仍能提取到某些图标）
                 TryExtractFavicon();
             }
@@ -219,6 +231,9 @@ namespace EdgeRebuild.Core
 
         private void OnNavigationFailed(object sender, WebViewNavigationFailedEventArgs e)
         {
+            _hostHistoryNavigating = false;
+            _historyRestorePending = false;
+            _history.CancelStep();
             LoadingChanged?.Invoke(false);
             // 失败时也尝试获取 favicon
             TryExtractFavicon();
@@ -284,8 +299,34 @@ namespace EdgeRebuild.Core
 
         private void CheckNavigationState()
         {
-            CanGoBackChanged?.Invoke(_webView.CanGoBack);
-            CanGoForwardChanged?.Invoke(_webView.CanGoForward);
+            CanGoBackChanged?.Invoke(CanGoBack);
+            CanGoForwardChanged?.Invoke(CanGoForward);
+        }
+
+        private void UpdateHistoryAfterNavigation(string url)
+        {
+            bool changed;
+            if (_historyRestorePending)
+            {
+                _historyRestorePending = false;
+                changed = _history.AlignCurrent(url);
+            }
+            else if (_history.IsStepPending)
+            {
+                changed = _history.CompleteStep(url);
+            }
+            else
+            {
+                changed = _history.Record(url);
+            }
+            if (changed) CheckNavigationState();
+        }
+
+        public void RestoreHistory(IReadOnlyList<string>? urls, int index)
+        {
+            _history.Restore(urls, index);
+            _historyRestorePending = _history.Urls.Count > 0;
+            CheckNavigationState();
         }
 
         private async void TryExtractFavicon()
@@ -426,8 +467,59 @@ namespace EdgeRebuild.Core
             return Task.CompletedTask;
         }
 
-        public Task GoBackAsync() { _webView.GoBack(); return Task.CompletedTask; }
-        public Task GoForwardAsync() { _webView.GoForward(); return Task.CompletedTask; }
+        public Task GoBackAsync()
+        {
+            if (!CanGoBack) return Task.CompletedTask;
+            bool useHost = _history.CanGoBack && (_history.EngineHistoryPartial || !(_webView?.CanGoBack ?? false));
+            if (useHost)
+            {
+                string? url = _history.PeekStep(-1);
+                if (url == null) return Task.CompletedTask;
+                _history.BeginStep(-1);
+                _history.EngineHistoryPartial = true;
+                _ = NavigateHistoryEntryAsync(url);
+                return Task.CompletedTask;
+            }
+
+            _history.BeginStep(-1);
+            _webView?.GoBack();
+            return Task.CompletedTask;
+        }
+
+        public Task GoForwardAsync()
+        {
+            if (!CanGoForward) return Task.CompletedTask;
+            bool useHost = _history.CanGoForward && (_history.EngineHistoryPartial || !(_webView?.CanGoForward ?? false));
+            if (useHost)
+            {
+                string? url = _history.PeekStep(1);
+                if (url == null) return Task.CompletedTask;
+                _history.BeginStep(1);
+                _history.EngineHistoryPartial = true;
+                _ = NavigateHistoryEntryAsync(url);
+                return Task.CompletedTask;
+            }
+
+            _history.BeginStep(1);
+            _webView?.GoForward();
+            return Task.CompletedTask;
+        }
+
+        private async Task NavigateHistoryEntryAsync(string url)
+        {
+            try
+            {
+                _hostHistoryNavigating = true;
+                if (!await DocumentOpenService.TryNavigateAsync(this, url))
+                    await NavigateAsync(url);
+            }
+            catch (Exception ex)
+            {
+                _hostHistoryNavigating = false;
+                _history.CancelStep();
+                Services.Diagnostics.Log($"[历史] 导航失败 url={url}: {ex.Message}");
+            }
+        }
         public Task RefreshAsync() { _webView.Refresh(); return Task.CompletedTask; }
         public Task StopAsync() { _webView.Stop(); return Task.CompletedTask; }
 

@@ -184,17 +184,21 @@
       检测按标签 + URL 缓存可用结果，加载开始先收起。全屏进入时收起面板/命令栏并隐藏底栏，
       右键/底缘上滑临时唤出，Esc 先收底栏再退全屏，退出恢复常显；全屏下忽略“始终显示”常显设置。
       临时输出 `Debug|x86` 构建通过，单测 50/50。
-- [ ] R6-5 页面内左右滑动前进/后退（B2，代码完成 2026-11-24，触摸板兼容增强 2026-11-25，待实机）：
+- [ ] R6-5 页面内左右滑动前进/后退（B2，代码完成 2026-11-24，触摸板兼容增强 2026-11-25，
+      阈值上调 2026-11-26，待实机）：
       新增 `PageGestureBridge`，WebView2 走 postMessage、EdgeHTML 写 marker 轮询，主窗口与 Metro
-      共用 `SwipeBack`/`SwipeForward` 处理。触摸：80px 水平 / 40px 垂直容差、900ms 内；
-      触摸板：标准 wheel + 旧式 mousewheel，deltaMode 归一为像素，累计 ≥64px 且 ≥2 次事件
-      （单次 ≥160px 可立即触发），600ms 窗口、700ms 冷却，负 deltaX 后退；
+      共用 `SwipeBack`/`SwipeForward` 处理。触摸：120px 水平 / 40px 垂直容差、900ms 内；
+      触摸板：标准 wheel + 旧式 mousewheel，deltaMode 归一为像素，累计 ≥96px 且 ≥2 次事件
+      （单次 ≥240px 可立即触发），600ms 窗口、1000ms 冷却，负 deltaX 后退；
       宿主 XAML 横向轮兜底与页面桥共用 `TouchpadSwipeDetector`/`SwipeGestureGate`，避免双触发；
       左右 24px 边缘不接管；跳过输入框、canvas/video；触摸与触摸板都在方向确定后检查
       横向可滚动祖先与页面横向溢出，仅在已到滚动边缘时允许过滚导航；
       本地 EPUB/PDF 阅读器与 HTML 全屏不接管；WebView2 原生滑动导航关闭避免双触发。
       每页首次带横向分量的轮事件记 `swa:`、首次横向占优事件记 `swd:` 到 crash.log 便于实机定位。
-      临时输出 `Debug|x86` 构建 0 错误 0 警告，单测 72/72。
+      页面内绘制固定指示器（`pointer-events:none`，避开 WebView airspace）：触摸横移 ≥24px 或
+      触摸板累计 ≥24px 时显示左/右箭头与“继续滑动可返回/前进”；触摸达 120px 显示
+      “松开即返回/前进”，触摸板达 96px 阈值高亮“正在返回/前进”，停止 700ms 或结束后自动隐藏。
+      临时输出 `Debug|x86` 构建 0 错误 0 警告，单测 75/75。
 - [ ] R6-6 Metro 地址栏提交导航当前标签（2026-11-24 修复，待实测）：
       地址栏输入网址/搜索词或选择建议后调用当前标签 `NavigateAsync`，不再强制 `CreateTabAsync`；
       仅在无活动标签时回退新建。底栏 `+` 与 Ctrl+T 仍用于新建标签。

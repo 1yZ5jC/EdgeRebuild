@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace EdgeRebuild.Core
 {
     /// <summary>
@@ -6,12 +8,47 @@ namespace EdgeRebuild.Core
     /// WebView2 用 postMessage，EdgeHTML 写入 marker 由宿主轮询。
     /// 触摸用 touch 事件；触摸板横向滚动同时兼容标准 wheel 与旧式 mousewheel，
     /// 并把 deltaMode（像素/行/页）归一成像素后再累计。
-    /// 鼠标/触控笔不参与；输入框与横向可滚动区域在方向确定后按“是否还能继续滚动”
-    /// 判断，只在滚动边缘允许过滚导航，避免与轮播、横向表格和文本选择冲突。
+    /// 鼠标/触控笔不参与；输入框与横向可滚动区域不接管（不做边缘过滚导航），
+    /// 避免与轮播、横向表格和文本选择冲突。
     /// 页面内同时绘制滑动指示器：继续滑动时提示方向，达到阈值后提示松开即导航。
     /// </summary>
     public static class PageGestureBridge
     {
+        /// <summary>
+        /// 宿主横向轮兜底在导航前的页面探测：返回 '1' 表示当前页面 / 指针位置存在
+        /// 横向滚动内容、阅读器或 HTML 全屏，宿主必须放行，不能劫持为前进/后退。
+        /// </summary>
+        public static string BuildHorizontalScrollProbeScript(double x, double y)
+        {
+            string sx = x.ToString("0.##", CultureInfo.InvariantCulture);
+            string sy = y.ToString("0.##", CultureInfo.InvariantCulture);
+            return "(function(){"
+                + " try {"
+                + "   var h = (location.hostname || '').toLowerCase();"
+                + "   var p = location.protocol || '';"
+                + "   if (p === 'ms-local-stream:' || h === 'epubreader.local' || h === 'pdfviewer.local') return '1';"
+                + "   if (document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement) return '1';"
+                + "   var d = document.scrollingElement || document.documentElement;"
+                + "   if (d && d.scrollWidth - d.clientWidth > 8) {"
+                + "     var ds = getComputedStyle(d);"
+                + "     if (ds.overflowX !== 'hidden' && ds.overflowX !== 'clip') return '1';"
+                + "   }"
+                + "   if (document.body && document.body.scrollWidth - document.body.clientWidth > 8) {"
+                + "     var bs = getComputedStyle(document.body);"
+                + "     if (bs.overflowX !== 'hidden' && bs.overflowX !== 'clip') return '1';"
+                + "   }"
+                + "   var n = document.elementFromPoint(" + sx + "," + sy + ");"
+                + "   for (var i=0; n && i<16; i++, n=n.parentElement){"
+                + "     var st = null; try { st = getComputedStyle(n); } catch(e){}"
+                + "     if (!st) continue;"
+                + "     if (st.overflowX !== 'auto' && st.overflowX !== 'scroll') continue;"
+                + "     if (n.scrollWidth - n.clientWidth > 4) return '1';"
+                + "   }"
+                + " } catch(e){}"
+                + " return '0';"
+                + " })()";
+        }
+
         /// <summary>生成滑动检测脚本；sendFunction 为页面内已有的上报函数名。</summary>
         public static string BuildSwipeScript(string sendFunction)
         {
@@ -40,33 +77,29 @@ namespace EdgeRebuild.Core
                 + "   }"
                 + "   return false;"
                 + " }"
-                // 触摸板/触摸：只拦截“当前还能继续横向滚动”的容器；已在边缘时允许过滚导航。
-                + " function canScrollX(el, dir){"
+                // 触摸板/触摸：只要起手位置或页面存在横向可滚动区域就不接管，
+                // 不再做过滚导航，优先保证网页自身的左右滚动。
+                + " function hasScrollableX(el){"
                 + "   var n = elOf(el);"
-                + "   for (var i=0; n && i<8; i++, n=n.parentElement || n.parentNode){"
+                + "   for (var i=0; n && i<16; i++, n=n.parentElement || n.parentNode){"
                 + "     var st = null; try { st = getComputedStyle(n); } catch(e){}"
                 + "     if (!st) continue;"
                 + "     if (st.overflowX !== 'auto' && st.overflowX !== 'scroll') continue;"
-                + "     var max = n.scrollWidth - n.clientWidth;"
-                + "     if (max <= 4) continue;"
-                + "     if (dir < 0 ? n.scrollLeft > 1 : n.scrollLeft < max - 1) return true;"
+                + "     if (n.scrollWidth - n.clientWidth > 4) return true;"
                 + "   }"
                 + "   return false;"
                 + " }"
-                + " function docCanScrollX(dir){"
+                + " function docHasScrollableX(){"
                 + "   try {"
                 + "     var d = document.scrollingElement || document.documentElement;"
-                + "     if (!d) return false;"
-                + "     var max = d.scrollWidth - d.clientWidth;"
-                + "     if (max <= 8) return false;"
-                + "     var ds = getComputedStyle(d);"
-                + "     if (ds.overflowX === 'hidden' || ds.overflowX === 'clip') return false;"
-                + "     if (document.body) {"
-                + "       var bs = getComputedStyle(document.body);"
-                + "       if (bs.overflowX === 'hidden' || bs.overflowX === 'clip') return false;"
+                + "     if (d && d.scrollWidth - d.clientWidth > 8) {"
+                + "       var ds = getComputedStyle(d);"
+                + "       if (ds.overflowX !== 'hidden' && ds.overflowX !== 'clip') return true;"
                 + "     }"
-                + "     if (dir < 0) return d.scrollLeft > 1;"
-                + "     return d.scrollLeft < max - 1;"
+                + "     if (document.body && document.body.scrollWidth - document.body.clientWidth > 8) {"
+                + "       var bs = getComputedStyle(document.body);"
+                + "       if (bs.overflowX !== 'hidden' && bs.overflowX !== 'clip') return true;"
+                + "     }"
                 + "   } catch(e){}"
                 + "   return false;"
                 + " }"
@@ -95,11 +128,16 @@ namespace EdgeRebuild.Core
                 + " }"
                 // ---- 页面内滑动指示器（HTML 覆盖层，避开 XAML/WebView airspace） ----
                 + " function ensureHint(){"
-                + "   if (hint && hint.parentNode) return true;"
+                + "   var host = document.body || document.documentElement;"
+                + "   var attached = false;"
+                + "   try { attached = !!(hint && host && (host.contains ? host.contains(hint) : hint.parentNode === host)); } catch(e){}"
+                + "   if (attached) return true;"
                 + "   hint = hintCircle = hintArrow = hintLabel = null;"
+                + "   hintSide = 0; hintText = '';"
                 + "   try {"
                 + "     var root = document.createElement('div');"
                 + "     root.id = '__edgSwipeHint';"
+                + "     try { root.setAttribute('aria-hidden', 'true'); } catch(e){}"
                 + "     var s = root.style;"
                 + "     s.position='fixed'; s.top='50%'; s.zIndex='2147483647'; s.display='none';"
                 + "     s.pointerEvents='none'; s.opacity='0'; s.margin='0'; s.padding='0';"
@@ -125,7 +163,7 @@ namespace EdgeRebuild.Core
                 + "     ls.border='1px solid rgba(255,255,255,0.25)'; ls.color='#fff';"
                 + "     ls.fontSize='12px'; ls.lineHeight='18px'; ls.whiteSpace='nowrap';"
                 + "     root.appendChild(circle); root.appendChild(label);"
-                + "     (document.body || document.documentElement).appendChild(root);"
+                + "     host.appendChild(root);"
                 + "     hint = root; hintCircle = circle; hintArrow = arrow; hintLabel = label;"
                 + "     return true;"
                 + "   } catch(e){ hint = null; return false; }"
@@ -179,21 +217,23 @@ namespace EdgeRebuild.Core
                 + "   noteWheel(legacy ? 'm' : 'w', dx, dy, p.mode);"
                 + "   if (Math.abs(dx) <= Math.abs(dy)) { wx=0; wc=0; hideHint(); return; }"
                 + "   var dir = dx < 0 ? -1 : 1;"
-                + "   if (skipTarget(e.target) || canScrollX(e.target, dir) || docCanScrollX(dir)) { wx=0; wc=0; hideHint(); return; }"
+                + "   if (skipTarget(e.target) || hasScrollableX(e.target) || docHasScrollableX()) { wx=0; wc=0; hideHint(); return; }"
                 + "   if (now - wt > 600) { wx=0; wc=0; }"
                 + "   if ((wx > 0 && dx < 0) || (wx < 0 && dx > 0)) { wx=0; wc=0; }"
                 + "   wt = now; wx += dx; wc++;"
-                + "   var need = wc >= 2 ? 64 : 160;"
+                + "   var need = wc >= 2 ? 96 : 240;"
                 + "   var progress = Math.min(1, Math.abs(wx) / need);"
                 + "   if (hintIdle) { clearTimeout(hintIdle); hintIdle = 0; }"
                 + "   hintIdle = setTimeout(function(){ hintIdle = 0; wx=0; wc=0; hideHint(); }, 700);"
                 + "   if (Math.abs(wx) >= need) {"
                 + "     showHint(dir, 1, true, 'wheel');"
-                + "     wx=0; wc=0; wlock = now + 700;"
+                + "     wx=0; wc=0; wlock = now + 1000;"
                 + "     hideHintSoon(180);"
                 + "     report(dir < 0 ? 'swb' : 'swf');"
-                + "   } else {"
+                + "   } else if (Math.abs(wx) >= 24) {"
                 + "     showHint(dir, progress, false, 'wheel');"
+                + "   } else {"
+                + "     hideHint();"
                 + "   }"
                 + " }"
                 + " document.addEventListener('touchstart', function(e){"
@@ -213,11 +253,11 @@ namespace EdgeRebuild.Core
                 + "   var t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;"
                 + "   if (Date.now() - st > 900) { active = false; hideHint(); return; }"
                 + "   if (Math.abs(dy) > 40) { if (Math.abs(dy) > Math.abs(dx)) active = false; hideHint(); return; }"
-                + "   if (Math.abs(dx) < 12) { hideHint(); return; }"
+                + "   if (Math.abs(dx) < 24) { hideHint(); return; }"
                 + "   if (Math.abs(dx) <= Math.abs(dy)) return;"
                 + "   var dir = dx > 0 ? -1 : 1;"   // 右滑(dir=-1)后退，左滑前进
-                + "   if (canScrollX(tstart, dir) || docCanScrollX(dir)) { hideHint(); return; }"
-                + "   showHint(dir, Math.abs(dx) / 80, Math.abs(dx) >= 80, 'touch');"
+                + "   if (hasScrollableX(tstart) || docHasScrollableX()) { hideHint(); return; }"
+                + "   showHint(dir, Math.abs(dx) / 120, Math.abs(dx) >= 120, 'touch');"
                 + " }, { passive: true, capture: true });"
                 + " document.addEventListener('touchend', function(e){"
                 + "   if (touchTimer) { clearTimeout(touchTimer); touchTimer = 0; }"
@@ -227,9 +267,9 @@ namespace EdgeRebuild.Core
                 + "   if (!t) { hideHint(); return; }"
                 + "   var dx = t.clientX - sx, dy = t.clientY - sy;"
                 + "   if (Date.now() - st > 900) { hideHint(); return; }"
-                + "   if (Math.abs(dx) < 80 || Math.abs(dy) > 40) { hideHint(); return; }"
+                + "   if (Math.abs(dx) < 120 || Math.abs(dy) > 40) { hideHint(); return; }"
                 + "   var dir = dx > 0 ? -1 : 1;"
-                + "   if (canScrollX(tstart, dir) || docCanScrollX(dir)) { hideHint(); return; }"
+                + "   if (hasScrollableX(tstart) || docHasScrollableX()) { hideHint(); return; }"
                 + "   showHint(dir, 1, true, 'touch');"
                 + "   hideHintSoon(180);"
                 + "   report(dx > 0 ? 'swb' : 'swf');"

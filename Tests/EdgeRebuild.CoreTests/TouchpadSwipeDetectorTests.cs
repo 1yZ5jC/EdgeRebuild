@@ -10,9 +10,9 @@ namespace EdgeRebuild.CoreTests
         {
             var detector = new TouchpadSwipeDetector();
 
-            Assert.Null(detector.Add(-20, 0));
-            Assert.Null(detector.Add(-20, 10));
-            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-30, 20));
+            Assert.Null(detector.Add(-30, 0));
+            Assert.Null(detector.Add(-30, 10));
+            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-40, 20));
         }
 
         [Fact]
@@ -20,8 +20,18 @@ namespace EdgeRebuild.CoreTests
         {
             var detector = new TouchpadSwipeDetector();
 
-            Assert.Null(detector.Add(30, 0));
-            Assert.Equal(PageShortcutKey.SwipeForward, detector.Add(40, 10));
+            Assert.Null(detector.Add(50, 0));
+            Assert.Equal(PageShortcutKey.SwipeForward, detector.Add(60, 10));
+        }
+
+        [Fact]
+        public void TwoSmallEvents_BelowRaisedThreshold_DoNotFire()
+        {
+            var detector = new TouchpadSwipeDetector();
+
+            Assert.Null(detector.Add(-40, 0));
+            Assert.Null(detector.Add(-40, 10));   // 80 单位不触发（旧阈值 64 会误触）
+            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-20, 20));
         }
 
         [Fact]
@@ -29,7 +39,7 @@ namespace EdgeRebuild.CoreTests
         {
             var detector = new TouchpadSwipeDetector();
 
-            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-200, 0));
+            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-300, 0));
         }
 
         [Fact]
@@ -37,7 +47,7 @@ namespace EdgeRebuild.CoreTests
         {
             var detector = new TouchpadSwipeDetector();
 
-            Assert.Null(detector.Add(-120, 0));   // 单事件未达 160px 时不触发
+            Assert.Null(detector.Add(-150, 0));   // 单事件未达 240 时不触发
         }
 
         [Fact]
@@ -45,9 +55,9 @@ namespace EdgeRebuild.CoreTests
         {
             var detector = new TouchpadSwipeDetector();
 
-            Assert.Null(detector.Add(-40, 0));
-            Assert.Null(detector.Add(40, 10));    // 反向：旧累计作废，从 +40 重新开始
-            Assert.Equal(PageShortcutKey.SwipeForward, detector.Add(30, 20));
+            Assert.Null(detector.Add(-50, 0));
+            Assert.Null(detector.Add(50, 10));    // 反向：旧累计作废，从 +50 重新开始
+            Assert.Equal(PageShortcutKey.SwipeForward, detector.Add(60, 20));
         }
 
         [Fact]
@@ -55,9 +65,9 @@ namespace EdgeRebuild.CoreTests
         {
             var detector = new TouchpadSwipeDetector();
 
-            Assert.Null(detector.Add(-40, 0));
-            Assert.Null(detector.Add(-40, 2000)); // 超出 600ms 窗口，重新累计
-            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-30, 2010));
+            Assert.Null(detector.Add(-50, 0));
+            Assert.Null(detector.Add(-50, 2000)); // 超出 600ms 窗口，重新累计
+            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-50, 2010));
         }
 
         [Fact]
@@ -65,9 +75,10 @@ namespace EdgeRebuild.CoreTests
         {
             var detector = new TouchpadSwipeDetector();
 
-            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-200, 0));
-            Assert.Null(detector.Add(-200, 100));
-            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-200, 700));
+            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-300, 0));
+            Assert.Null(detector.Add(-300, 100));
+            Assert.Null(detector.Add(-300, 999));
+            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-300, 1000));
         }
 
         [Fact]
@@ -85,8 +96,8 @@ namespace EdgeRebuild.CoreTests
         {
             var detector = new TouchpadSwipeDetector();
 
-            Assert.Null(detector.Add(-40, 5000));
-            Assert.Null(detector.Add(-40, 10));   // 时钟回退后旧累计被清空
+            Assert.Null(detector.Add(-150, 5000));
+            Assert.Null(detector.Add(-150, 10));   // 时钟回退后旧累计被清空，单事件仍未达 240
         }
     }
 

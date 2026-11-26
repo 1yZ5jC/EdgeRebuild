@@ -35,8 +35,8 @@ namespace EdgeRebuild.CoreTests
             Assert.Contains("'swb'", script);
             Assert.Contains("'swf'", script);
             Assert.Contains("send(m)", script);
-            Assert.Contains("canScrollX(tstart, dir)", script);
-            Assert.Contains("docCanScrollX(dir)", script);
+            Assert.Contains("hasScrollableX(tstart)", script);
+            Assert.Contains("docHasScrollableX()", script);
             Assert.DoesNotContain("canScrollXAny", script);
         }
 
@@ -64,10 +64,51 @@ namespace EdgeRebuild.CoreTests
             Assert.Contains("mode === 1", script);
             Assert.Contains("shiftKey", script);
             Assert.Contains("wc >= 2", script);
-            Assert.Contains("canScrollX(e.target, dir)", script);
-            Assert.Contains("docCanScrollX(dir)", script);
+            Assert.Contains("hasScrollableX(e.target)", script);
+            Assert.Contains("docHasScrollableX()", script);
             Assert.Contains("swd:", script);
             Assert.Contains("swa:", script);
+        }
+
+        [Fact]
+        public void BuildSwipeScript_DrawsInPageSwipeHint()
+        {
+            string script = PageGestureBridge.BuildSwipeScript("send");
+
+            Assert.Contains("__edgSwipeHint", script);
+            Assert.Contains("pointerEvents", script);
+            Assert.Contains("继续滑动可返回", script);
+            Assert.Contains("继续滑动可前进", script);
+            Assert.Contains("松开即返回", script);
+            Assert.Contains("松开即前进", script);
+            Assert.Contains("正在返回", script);
+            Assert.Contains("hideHint", script);
+        }
+
+        [Fact]
+        public void BuildSwipeScript_UsesRaisedSwipeThresholds()
+        {
+            string script = PageGestureBridge.BuildSwipeScript("send");
+
+            Assert.Contains("wc >= 2 ? 96 : 240", script);
+            Assert.Contains("wlock = now + 1000", script);
+            Assert.Contains("Math.abs(wx) >= 24", script);
+            Assert.Contains("Math.abs(dx) < 24", script);
+            Assert.Contains("Math.abs(dx) >= 120", script);
+            Assert.Contains("Math.abs(dx) < 120", script);
+        }
+
+        [Fact]
+        public void BuildHorizontalScrollProbeScript_SuppressesHostSwipe()
+        {
+            string script = PageGestureBridge.BuildHorizontalScrollProbeScript(123.5, 456.25);
+
+            Assert.Contains("elementFromPoint(123.5,456.25)", script);
+            Assert.Contains("scrollWidth", script);
+            Assert.Contains("overflowX", script);
+            Assert.Contains("epubreader.local", script);
+            Assert.Contains("fullscreenElement", script);
+            Assert.Contains("return '1'", script);
         }
 
         [Fact]

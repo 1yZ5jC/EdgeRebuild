@@ -2,6 +2,7 @@
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,17 +26,22 @@ namespace EdgeRebuild.Core
         private bool _inPrivate = false;
         private bool _dntRegistered = false;
         private string? _currentDocSource;
+        private bool _hostHistoryNavigating;
+        private bool _historyRestorePending;
+        private readonly BrowserHistoryTracker _history = new BrowserHistoryTracker();
 
         public string Id { get; } = Guid.NewGuid().ToString();
         public FrameworkElement ViewElement => _webView;
-        public bool CanGoBack => _webView?.CoreWebView2?.CanGoBack ?? false;  // 空检查
-        public bool CanGoForward => _webView?.CoreWebView2?.CanGoForward ?? false;
+        public bool CanGoBack => _history.CanGoBack || (!_history.EngineHistoryPartial && (_webView?.CoreWebView2?.CanGoBack ?? false));
+        public bool CanGoForward => _history.CanGoForward || (!_history.EngineHistoryPartial && (_webView?.CoreWebView2?.CanGoForward ?? false));
         public string CurrentUrl => _isSuspended ? _suspendedUrl : (_webView?.Source?.ToString() ?? "");  // 空检查
         public EngineType Engine => EngineType.WebView2;
         public string EngineIcon => "🧬";
         public string Title => _title;
         public string FaviconUri => _faviconUri;
         public bool IsSuspended => _isSuspended;
+        public IReadOnlyList<string> HistoryUrls => _history.Urls;
+        public int HistoryIndex => _history.Index;
 
         public CoreWebView2 CoreWebView2 => _webView.CoreWebView2!;
 
@@ -196,6 +202,7 @@ namespace EdgeRebuild.Core
         private void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
         {
             LoadingChanged?.Invoke(true);
+            if (!_hostHistoryNavigating) _history.ObserveNavigationStart(e.Uri);
 
             // PDF/EPUB 导航：Chromium 内置 PDF 插件会直接接管（不触发 DownloadStarting），
             // 必须在此拦截，经本地 pdf.js 查看器 / epubjs 阅读器渲染。
@@ -333,6 +340,8 @@ namespace EdgeRebuild.Core
             }
             else if (!string.IsNullOrEmpty(_suspendedUrl))
             {
+                _history.EngineHistoryPartial = true;
+                _historyRestorePending = true;
                 await NavigateAsync(_suspendedUrl);
             }
         }
@@ -599,7 +608,10 @@ namespace EdgeRebuild.Core
 
             if (e.IsSuccess)
             {
-                UrlChanged?.Invoke(sender.Source?.ToString() ?? "");
+                _hostHistoryNavigating = false;
+                string url = sender.Source?.ToString() ?? "";
+                UpdateHistoryAfterNavigation(url);
+                UrlChanged?.Invoke(url);
                 UpdateTitleFromDocument();
                 CheckNavigationState();
                 ExtractFavicon();
@@ -607,6 +619,9 @@ namespace EdgeRebuild.Core
             }
             else
             {
+                _hostHistoryNavigating = false;
+                _historyRestorePending = false;
+                _history.CancelStep();
                 string currentUrl = sender.Source?.ToString() ?? "";
                 UrlChanged?.Invoke(currentUrl);
                 ShowErrorPage(currentUrl, e.WebErrorStatus, e.HttpStatusCode);
@@ -711,9 +726,35 @@ namespace EdgeRebuild.Core
         {
             if (_webView.CoreWebView2 != null)
             {
-                CanGoBackChanged?.Invoke(_webView.CoreWebView2.CanGoBack);
-                CanGoForwardChanged?.Invoke(_webView.CoreWebView2.CanGoForward);
+                CanGoBackChanged?.Invoke(CanGoBack);
+                CanGoForwardChanged?.Invoke(CanGoForward);
             }
+        }
+
+        private void UpdateHistoryAfterNavigation(string url)
+        {
+            bool changed;
+            if (_historyRestorePending)
+            {
+                _historyRestorePending = false;
+                changed = _history.AlignCurrent(url);
+            }
+            else if (_history.IsStepPending)
+            {
+                changed = _history.CompleteStep(url);
+            }
+            else
+            {
+                changed = _history.Record(url);
+            }
+            if (changed) CheckNavigationState();
+        }
+
+        public void RestoreHistory(IReadOnlyList<string>? urls, int index)
+        {
+            _history.Restore(urls, index);
+            _historyRestorePending = _history.Urls.Count > 0;
+            CheckNavigationState();
         }
 
         private async void ExtractFavicon()
@@ -911,8 +952,65 @@ namespace EdgeRebuild.Core
             }
         }
 
-        public async Task GoBackAsync() { await EnsureInitializedAsync(); _webView.CoreWebView2?.GoBack(); }
-        public async Task GoForwardAsync() { await EnsureInitializedAsync(); _webView.CoreWebView2?.GoForward(); }
+        public async Task GoBackAsync()
+        {
+            if (!CanGoBack) return;
+            await EnsureInitializedAsync();
+            if (_webView.CoreWebView2 == null) return;
+
+            bool useHost = _history.CanGoBack
+                && (_history.EngineHistoryPartial || !_webView.CoreWebView2.CanGoBack);
+            if (useHost)
+            {
+                string? url = _history.PeekStep(-1);
+                if (url == null) return;
+                _history.BeginStep(-1);
+                _history.EngineHistoryPartial = true;
+                await NavigateHistoryEntryAsync(url);
+                return;
+            }
+
+            _history.BeginStep(-1);
+            _webView.CoreWebView2.GoBack();
+        }
+
+        public async Task GoForwardAsync()
+        {
+            if (!CanGoForward) return;
+            await EnsureInitializedAsync();
+            if (_webView.CoreWebView2 == null) return;
+
+            bool useHost = _history.CanGoForward
+                && (_history.EngineHistoryPartial || !_webView.CoreWebView2.CanGoForward);
+            if (useHost)
+            {
+                string? url = _history.PeekStep(1);
+                if (url == null) return;
+                _history.BeginStep(1);
+                _history.EngineHistoryPartial = true;
+                await NavigateHistoryEntryAsync(url);
+                return;
+            }
+
+            _history.BeginStep(1);
+            _webView.CoreWebView2.GoForward();
+        }
+
+        private async Task NavigateHistoryEntryAsync(string url)
+        {
+            try
+            {
+                _hostHistoryNavigating = true;
+                if (!await DocumentOpenService.TryNavigateAsync(this, url))
+                    await NavigateAsync(url);
+            }
+            catch (Exception ex)
+            {
+                _hostHistoryNavigating = false;
+                _history.CancelStep();
+                Diagnostics.Log($"[历史] 导航失败 url={url}: {ex.Message}");
+            }
+        }
         public Task RefreshAsync() { _webView.CoreWebView2?.Reload(); return Task.CompletedTask; }
         public Task StopAsync() { _webView.CoreWebView2?.Stop(); return Task.CompletedTask; }
 

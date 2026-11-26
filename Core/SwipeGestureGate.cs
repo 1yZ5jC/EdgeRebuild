@@ -12,7 +12,7 @@ namespace EdgeRebuild.Core
         private static readonly object Lock = new object();
         private static long _lastTicks;
 
-        public static bool TryAccept(int cooldownMs = 700)
+        public static bool TryAccept(int cooldownMs = 1000)
         {
             lock (Lock)
             {

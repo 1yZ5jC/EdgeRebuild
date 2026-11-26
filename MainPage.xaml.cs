@@ -99,6 +99,8 @@ namespace EdgeRebuild
         // ---- 宿主级触摸板回退：页面 wheel 未到达时，XAML 可达区域仍能捕获横向轮 ----
         private readonly TouchpadSwipeDetector _hostSwipeDetector = new TouchpadSwipeDetector();
         private bool _hostSwipeDiagLogged;
+        private bool _hostSwipeProbeBusy;
+        private IBrowserTab? _hostSwipeTab;
 
         public MainPage()
         {
@@ -733,6 +735,11 @@ namespace EdgeRebuild
                     EngineType engine = (rec.Engine == "WebView2") ? EngineType.WebView2 : EngineType.EdgeHtml;
                     lastCreated = await _tabManager.CreateTabAsync(
                         engine, rec.Url, rec.IsPinned, deferNavigation: true, pendingTitle: rec.Title);
+                    if (lastCreated != null)
+                    {
+                        var history = SessionManager.GetHistory(rec);
+                        lastCreated.Tab.RestoreHistory(history.Urls, history.Index);
+                    }
                 }
             }
             finally
@@ -813,7 +820,7 @@ namespace EdgeRebuild
                             Services.Diagnostics.Log($"[Gesture] 滑动后退跳过 source={source} canGoBack=false");
                             break;
                         }
-                        if (!SwipeGestureGate.TryAccept(700))
+                        if (!SwipeGestureGate.TryAccept(1000))
                         {
                             Services.Diagnostics.Log($"[Gesture] 滑动后退去重忽略 source={source}");
                             break;
@@ -830,7 +837,7 @@ namespace EdgeRebuild
                             Services.Diagnostics.Log($"[Gesture] 滑动前进跳过 source={source} canGoForward=false");
                             break;
                         }
-                        if (!SwipeGestureGate.TryAccept(700))
+                        if (!SwipeGestureGate.TryAccept(1000))
                         {
                             Services.Diagnostics.Log($"[Gesture] 滑动前进去重忽略 source={source}");
                             break;
@@ -852,7 +859,14 @@ namespace EdgeRebuild
             if (!IsFocusedWindow()) return;
             var tab = _tabManager?.CurrentTab;
             var view = tab?.ViewElement;
-            if (view == null || view.ActualWidth <= 0 || view.ActualHeight <= 0) return;
+            if (tab == null || view == null || view.ActualWidth <= 0 || view.ActualHeight <= 0) return;
+
+            if (!ReferenceEquals(_hostSwipeTab, tab))
+            {
+                _hostSwipeTab = tab;
+                _hostSwipeDetector.Reset();
+                _hostSwipeDiagLogged = false;
+            }
 
             var point = e.GetCurrentPoint(RootGrid);
             var props = point.Properties;
@@ -862,13 +876,49 @@ namespace EdgeRebuild
             if (!_hostSwipeDiagLogged)
             {
                 _hostSwipeDiagLogged = true;
-                Services.Diagnostics.Log($"[Gesture] 宿主横向轮 delta={props.MouseWheelDelta} engine={tab!.Engine}");
+                Services.Diagnostics.Log($"[Gesture] 宿主横向轮 delta={props.MouseWheelDelta} engine={tab.Engine}");
             }
 
             var key = _hostSwipeDetector.Add(props.MouseWheelDelta, NowMs());
             if (key == null) return;
             e.Handled = true;
-            HandlePageKey(key.Value, "host");
+
+            // 兜底路径先问页面：指针下有横向滚动内容 / 阅读器 / HTML 全屏时放行，
+            // 不把网页自身的左右滚动劫持成前进后退。
+            if (_hostSwipeProbeBusy)
+            {
+                _hostSwipeDetector.Reset();
+                return;
+            }
+            var pagePoint = e.GetCurrentPoint(view).Position;
+            _ = HandleHostSwipeAsync(tab, key.Value, pagePoint);
+        }
+
+        private async Task HandleHostSwipeAsync(IBrowserTab tab, PageShortcutKey key, Point point)
+        {
+            _hostSwipeProbeBusy = true;
+            try
+            {
+                string probe = PageGestureBridge.BuildHorizontalScrollProbeScript(point.X, point.Y);
+                string result = await tab.ExecuteScriptAsync(probe);
+                string verdict = (result ?? "").Trim().Trim('"');
+                if (verdict != "0")
+                {
+                    // 探测失败或页面可横向滚动：宁可放弃兜底，也不误导航。
+                    _hostSwipeDetector.Reset();
+                    return;
+                }
+                if (!ReferenceEquals(_tabManager?.CurrentTab, tab)) return;
+                HandlePageKey(key, "host");
+            }
+            catch
+            {
+                _hostSwipeDetector.Reset();
+            }
+            finally
+            {
+                _hostSwipeProbeBusy = false;
+            }
         }
 
         private static long NowMs() => DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;

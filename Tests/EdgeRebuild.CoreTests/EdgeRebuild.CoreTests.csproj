@@ -23,6 +23,7 @@
     <Compile Include="..\..\Core\PageGestureBridge.cs" Link="Core\PageGestureBridge.cs" />
     <Compile Include="..\..\Core\TouchpadSwipeDetector.cs" Link="Core\TouchpadSwipeDetector.cs" />
     <Compile Include="..\..\Core\SwipeGestureGate.cs" Link="Core\SwipeGestureGate.cs" />
+    <Compile Include="..\..\Core\BrowserHistoryTracker.cs" Link="Core\BrowserHistoryTracker.cs" />
   </ItemGroup>
 
   <!-- 历史构建可能把中间目录设为 tempobj；其中的生成文件（AssemblyInfo 等）

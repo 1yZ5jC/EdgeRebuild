@@ -60,6 +60,8 @@ namespace EdgeRebuild.Metro
         // ---- 宿主级触摸板回退（与主窗口一致；页面桥仍是主路径） ----
         private readonly TouchpadSwipeDetector _hostSwipeDetector = new TouchpadSwipeDetector();
         private bool _hostSwipeDiagLogged;
+        private bool _hostSwipeProbeBusy;
+        private IBrowserTab? _hostSwipeTab;
 
         /// <summary>
         /// 显式关闭清理：AppWindow.Closed 时由 WindowManager 直接调用
@@ -1287,7 +1289,14 @@ namespace EdgeRebuild.Metro
         {
             var tab = _tabManager?.CurrentTab;
             var view = tab?.ViewElement;
-            if (view == null || view.ActualWidth <= 0 || view.ActualHeight <= 0) return;
+            if (tab == null || view == null || view.ActualWidth <= 0 || view.ActualHeight <= 0) return;
+
+            if (!ReferenceEquals(_hostSwipeTab, tab))
+            {
+                _hostSwipeTab = tab;
+                _hostSwipeDetector.Reset();
+                _hostSwipeDiagLogged = false;
+            }
 
             var point = e.GetCurrentPoint(ContentPanel);
             var props = point.Properties;
@@ -1297,13 +1306,46 @@ namespace EdgeRebuild.Metro
             if (!_hostSwipeDiagLogged)
             {
                 _hostSwipeDiagLogged = true;
-                Services.Diagnostics.Log($"[Gesture] Metro 宿主横向轮 delta={props.MouseWheelDelta} engine={tab!.Engine}");
+                Services.Diagnostics.Log($"[Gesture] Metro 宿主横向轮 delta={props.MouseWheelDelta} engine={tab.Engine}");
             }
 
             var key = _hostSwipeDetector.Add(props.MouseWheelDelta, NowMs());
             if (key == null) return;
             e.Handled = true;
-            OnMetroPageKey(key.Value, "host");
+
+            if (_hostSwipeProbeBusy)
+            {
+                _hostSwipeDetector.Reset();
+                return;
+            }
+            var pagePoint = e.GetCurrentPoint(view).Position;
+            _ = HandleHostSwipeAsync(tab, key.Value, pagePoint);
+        }
+
+        private async Task HandleHostSwipeAsync(IBrowserTab tab, PageShortcutKey key, Point point)
+        {
+            _hostSwipeProbeBusy = true;
+            try
+            {
+                string probe = PageGestureBridge.BuildHorizontalScrollProbeScript(point.X, point.Y);
+                string result = await tab.ExecuteScriptAsync(probe);
+                string verdict = (result ?? "").Trim().Trim('"');
+                if (verdict != "0")
+                {
+                    _hostSwipeDetector.Reset();
+                    return;
+                }
+                if (!ReferenceEquals(_tabManager?.CurrentTab, tab)) return;
+                OnMetroPageKey(key, "host");
+            }
+            catch
+            {
+                _hostSwipeDetector.Reset();
+            }
+            finally
+            {
+                _hostSwipeProbeBusy = false;
+            }
         }
 
         private static long NowMs() => DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
@@ -1421,7 +1463,7 @@ namespace EdgeRebuild.Metro
                             Services.Diagnostics.Log($"[Gesture] Metro 滑动后退跳过 source={source} canGoBack=false");
                             break;
                         }
-                        if (!SwipeGestureGate.TryAccept(700))
+                        if (!SwipeGestureGate.TryAccept(1000))
                         {
                             Services.Diagnostics.Log($"[Gesture] Metro 滑动后退去重忽略 source={source}");
                             break;
@@ -1438,7 +1480,7 @@ namespace EdgeRebuild.Metro
                             Services.Diagnostics.Log($"[Gesture] Metro 滑动前进跳过 source={source} canGoForward=false");
                             break;
                         }
-                        if (!SwipeGestureGate.TryAccept(700))
+                        if (!SwipeGestureGate.TryAccept(1000))
                         {
                             Services.Diagnostics.Log($"[Gesture] Metro 滑动前进去重忽略 source={source}");
                             break;
