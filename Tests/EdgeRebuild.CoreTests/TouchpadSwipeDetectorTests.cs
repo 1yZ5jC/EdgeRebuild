@@ -51,6 +51,27 @@ namespace EdgeRebuild.CoreTests
         }
 
         [Fact]
+        public void SmallReverseJitter_DoesNotDiscardAccumulation()
+        {
+            var detector = new TouchpadSwipeDetector();
+
+            Assert.Null(detector.Add(-50, 0));
+            Assert.Null(detector.Add(10, 10));    // 反向抖动小于累计的一半：只冲减，不清零
+            Assert.Null(detector.Add(-35, 20));   // 净 -75，仍不到 96
+            Assert.Equal(PageShortcutKey.SwipeBack, detector.Add(-25, 30)); // 净 -100 触发
+        }
+
+        [Fact]
+        public void LargeReverseDelta_RestartsAccumulation()
+        {
+            var detector = new TouchpadSwipeDetector();
+
+            Assert.Null(detector.Add(-50, 0));
+            Assert.Null(detector.Add(40, 10));    // 反向幅度超过累计的一半：作废旧方向
+            Assert.Equal(PageShortcutKey.SwipeForward, detector.Add(60, 20));
+        }
+
+        [Fact]
         public void DirectionChange_DiscardsPreviousAccumulation()
         {
             var detector = new TouchpadSwipeDetector();

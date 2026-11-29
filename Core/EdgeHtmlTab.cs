@@ -77,6 +77,9 @@ namespace EdgeRebuild.Core
         private void InjectPageKeyBridge()
         {
             _ = ExecuteScriptAsync(PageKeyBridgeJs);
+            _ = ExecuteScriptAsync(PageGestureBridge.BuildSwipeEnabledScript(
+                PageGestureBridge.IsEnabledSetting(
+                    Services.SettingsManager.GetCached("SwipeNavigationEnabled"))));
         }
 
         /// <summary>

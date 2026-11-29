@@ -329,6 +329,18 @@
 
                     <Grid Margin="0,16,0,0">
                         <StackPanel>
+                            <TextBlock Text="页面内左右滑动" Style="{StaticResource RowLabelStyle}"/>
+                            <TextBlock Text="右滑后退、左滑前进；网页还能左右滚动时优先滚网页，滚动到边缘才翻页。与网页滚动冲突时可关闭。"
+                                       Style="{StaticResource BodyStyle}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <ToggleButton x:Name="SwipeNavigationToggle" Style="{StaticResource MetroSwitchStyle}"
+                                      Content="开" IsChecked="True" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                      Checked="SwipeNavigationToggle_Checked" Unchecked="SwipeNavigationToggle_Unchecked"
+                                      AutomationProperties.Name="页面内左右滑动"/>
+                    </Grid>
+
+                    <Grid Margin="0,16,0,0">
+                        <StackPanel>
                             <TextBlock Text="按钮圆圈" Style="{StaticResource RowLabelStyle}"/>
                             <TextBlock Text="关闭后地址栏和标签条按钮只显示图标，不画外围圆圈。"
                                        Style="{StaticResource BodyStyle}" Margin="0,2,0,0"/>

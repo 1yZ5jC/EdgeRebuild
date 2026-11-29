@@ -60,6 +60,7 @@ namespace EdgeRebuild.Metro
         // ---- 宿主级触摸板回退（与主窗口一致；页面桥仍是主路径） ----
         private readonly TouchpadSwipeDetector _hostSwipeDetector = new TouchpadSwipeDetector();
         private bool _hostSwipeDiagLogged;
+        private bool _hostSwipeDeferLogged;
         private bool _hostSwipeProbeBusy;
         private IBrowserTab? _hostSwipeTab;
 
@@ -87,6 +88,7 @@ namespace EdgeRebuild.Metro
             }
             Safe("轮询定时器", () => { _stripRefreshTimer.Stop(); _ctxPollTimer.Stop(); });
             Safe("宿主滑动事件", () => ContentPanel.PointerWheelChanged -= OnContentPointerWheelChanged);
+            Safe("设置事件", () => SettingsManager.SettingChanged -= OnSettingChanged);
             Safe("标签释放", () => _tabManager?.DisposeAll());
         }
 
@@ -94,6 +96,7 @@ namespace EdgeRebuild.Metro
         {
             InitializeComponent();
             ContentPanel.PointerWheelChanged += OnContentPointerWheelChanged;
+            SettingsManager.SettingChanged += OnSettingChanged;
             CreateTabsPanel();
 
             // AppWindow（同线程）没有 Activated 事件：焦点变化时上报槽位，
@@ -1287,6 +1290,7 @@ namespace EdgeRebuild.Metro
         // 与页面桥共用 SwipeGestureGate，避免同一次手势后退两次。
         private void OnContentPointerWheelChanged(object sender, PointerRoutedEventArgs e)
         {
+            if (!IsSwipeNavigationEnabled()) return;
             var tab = _tabManager?.CurrentTab;
             var view = tab?.ViewElement;
             if (tab == null || view == null || view.ActualWidth <= 0 || view.ActualHeight <= 0) return;
@@ -1296,6 +1300,7 @@ namespace EdgeRebuild.Metro
                 _hostSwipeTab = tab;
                 _hostSwipeDetector.Reset();
                 _hostSwipeDiagLogged = false;
+                _hostSwipeDeferLogged = false;
             }
 
             var point = e.GetCurrentPoint(ContentPanel);
@@ -1327,11 +1332,18 @@ namespace EdgeRebuild.Metro
             _hostSwipeProbeBusy = true;
             try
             {
-                string probe = PageGestureBridge.BuildHorizontalScrollProbeScript(point.X, point.Y);
+                // 只有网页已朝手势方向滚到边缘时才允许翻页；还能滚动就放行。
+                int dir = key == PageShortcutKey.SwipeBack ? -1 : 1;
+                string probe = PageGestureBridge.BuildHorizontalScrollProbeScript(point.X, point.Y, dir);
                 string result = await tab.ExecuteScriptAsync(probe);
                 string verdict = (result ?? "").Trim().Trim('"');
                 if (verdict != "0")
                 {
+                    if (!_hostSwipeDeferLogged)
+                    {
+                        _hostSwipeDeferLogged = true;
+                        Services.Diagnostics.Log($"[Gesture] Metro 宿主兜底放行 verdict={verdict} engine={tab.Engine}");
+                    }
                     _hostSwipeDetector.Reset();
                     return;
                 }
@@ -1349,6 +1361,23 @@ namespace EdgeRebuild.Metro
         }
 
         private static long NowMs() => DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+
+        private static bool IsSwipeNavigationEnabled()
+            => PageGestureBridge.IsEnabledSetting(SettingsManager.GetCached("SwipeNavigationEnabled"));
+
+        /// <summary>设置面板/主窗口切换后同步到 Metro 已打开的页面，避免残留指示器。</summary>
+        private void OnSettingChanged(string key, string newValue)
+        {
+            if (key != "SwipeNavigationEnabled") return;
+            bool enabled = newValue == "True" || newValue == "true";
+            _hostSwipeDetector.Reset();
+            foreach (var item in _tabManager.Tabs)
+            {
+                if (item.Tab != null)
+                    _ = item.Tab.ExecuteScriptAsync(
+                        PageGestureBridge.BuildSwipeEnabledScript(enabled));
+            }
+        }
 
         private static bool IsPointOverView(Point pt, FrameworkElement view, FrameworkElement root)
         {
@@ -1457,6 +1486,8 @@ namespace EdgeRebuild.Metro
                     break;
                 case PageShortcutKey.SwipeBack:
                     {
+                        if (!IsSwipeNavigationEnabled()) break;
+                        _hostSwipeDetector.Reset();   // 页面桥已导航，清掉并行的宿主累计
                         var backTab = _tabManager?.CurrentTab;
                         if (backTab == null || !backTab.CanGoBack)
                         {
@@ -1474,6 +1505,8 @@ namespace EdgeRebuild.Metro
                     }
                 case PageShortcutKey.SwipeForward:
                     {
+                        if (!IsSwipeNavigationEnabled()) break;
+                        _hostSwipeDetector.Reset();   // 页面桥已导航，清掉并行的宿主累计
                         var forwardTab = _tabManager?.CurrentTab;
                         if (forwardTab == null || !forwardTab.CanGoForward)
                         {

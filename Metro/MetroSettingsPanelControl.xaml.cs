@@ -1,3 +1,4 @@
+using EdgeRebuild.Core;
 using EdgeRebuild.Services;
 using System;
 using System.Globalization;
@@ -51,7 +52,7 @@ namespace EdgeRebuild.Metro
             {
                 LocationToggle, InPrivateToggle, FlipAheadToggle,
                 AutoEncodingToggle, AlwaysShowChromeToggle, CircleButtonsToggle,
-                CompactSuggestionsToggle
+                CompactSuggestionsToggle, SwipeNavigationToggle
             })
             {
                 toggle.Loaded += (s, e) => MetroSwitchVisuals.Apply(s as ToggleButton);
@@ -207,6 +208,14 @@ namespace EdgeRebuild.Metro
             }
             catch { }
 
+            try
+            {
+                string? swipe = await SettingsManager.GetAsync("SwipeNavigationEnabled");
+                SwipeNavigationToggle.IsChecked = PageGestureBridge.IsEnabledSetting(swipe);
+                SwipeNavigationToggle.Content = SwipeNavigationToggle.IsChecked == true ? "开" : "关";
+            }
+            catch { }
+
             _loading = false;
         }
 
@@ -296,6 +305,20 @@ namespace EdgeRebuild.Metro
         {
             try { await SettingsManager.SetAsync("MetroCompactSuggestions", on ? "True" : "False"); }
             catch { }
+        }
+
+        private async void SwipeNavigationToggle_Checked(object sender, RoutedEventArgs e)
+        {
+            SwipeNavigationToggle.Content = "开";
+            if (_loading) return;
+            try { await SettingsManager.SetAsync("SwipeNavigationEnabled", "True"); } catch { }
+        }
+
+        private async void SwipeNavigationToggle_Unchecked(object sender, RoutedEventArgs e)
+        {
+            SwipeNavigationToggle.Content = "关";
+            if (_loading) return;
+            try { await SettingsManager.SetAsync("SwipeNavigationEnabled", "False"); } catch { }
         }
 
         private void AutoEncodingToggle_Checked(object sender, RoutedEventArgs e)

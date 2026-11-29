@@ -99,6 +99,7 @@ namespace EdgeRebuild
         // ---- 宿主级触摸板回退：页面 wheel 未到达时，XAML 可达区域仍能捕获横向轮 ----
         private readonly TouchpadSwipeDetector _hostSwipeDetector = new TouchpadSwipeDetector();
         private bool _hostSwipeDiagLogged;
+        private bool _hostSwipeDeferLogged;
         private bool _hostSwipeProbeBusy;
         private IBrowserTab? _hostSwipeTab;
 
@@ -814,6 +815,8 @@ namespace EdgeRebuild
                 // 主窗口无全屏模式，忽略 ToggleFullscreen
                 case PageShortcutKey.SwipeBack:
                     {
+                        if (!IsSwipeNavigationEnabled()) break;
+                        _hostSwipeDetector.Reset();   // 页面桥已导航，清掉并行的宿主累计
                         var backTab = _tabManager?.CurrentTab;
                         if (backTab == null || !backTab.CanGoBack)
                         {
@@ -831,6 +834,8 @@ namespace EdgeRebuild
                     }
                 case PageShortcutKey.SwipeForward:
                     {
+                        if (!IsSwipeNavigationEnabled()) break;
+                        _hostSwipeDetector.Reset();   // 页面桥已导航，清掉并行的宿主累计
                         var forwardTab = _tabManager?.CurrentTab;
                         if (forwardTab == null || !forwardTab.CanGoForward)
                         {
@@ -856,7 +861,7 @@ namespace EdgeRebuild
         /// </summary>
         private void OnRootPointerWheelChanged(object sender, PointerRoutedEventArgs e)
         {
-            if (!IsFocusedWindow()) return;
+            if (!_windowActive || !IsSwipeNavigationEnabled()) return;
             var tab = _tabManager?.CurrentTab;
             var view = tab?.ViewElement;
             if (tab == null || view == null || view.ActualWidth <= 0 || view.ActualHeight <= 0) return;
@@ -866,6 +871,7 @@ namespace EdgeRebuild
                 _hostSwipeTab = tab;
                 _hostSwipeDetector.Reset();
                 _hostSwipeDiagLogged = false;
+                _hostSwipeDeferLogged = false;
             }
 
             var point = e.GetCurrentPoint(RootGrid);
@@ -899,12 +905,19 @@ namespace EdgeRebuild
             _hostSwipeProbeBusy = true;
             try
             {
-                string probe = PageGestureBridge.BuildHorizontalScrollProbeScript(point.X, point.Y);
+                // 只有网页已朝手势方向滚到边缘时才允许翻页；还能滚动就放行。
+                int dir = key == PageShortcutKey.SwipeBack ? -1 : 1;
+                string probe = PageGestureBridge.BuildHorizontalScrollProbeScript(point.X, point.Y, dir);
                 string result = await tab.ExecuteScriptAsync(probe);
                 string verdict = (result ?? "").Trim().Trim('"');
                 if (verdict != "0")
                 {
-                    // 探测失败或页面可横向滚动：宁可放弃兜底，也不误导航。
+                    // 探测失败、页面桥已接管或网页还能横向滚动：宁可放弃兜底，也不误导航。
+                    if (!_hostSwipeDeferLogged)
+                    {
+                        _hostSwipeDeferLogged = true;
+                        Services.Diagnostics.Log($"[Gesture] 宿主兜底放行 verdict={verdict} engine={tab.Engine}");
+                    }
                     _hostSwipeDetector.Reset();
                     return;
                 }
@@ -922,6 +935,10 @@ namespace EdgeRebuild
         }
 
         private static long NowMs() => DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+
+        /// <summary>页面内左右滑动总开关；触摸与触摸板、主窗口与 Metro 共用。</summary>
+        private static bool IsSwipeNavigationEnabled()
+            => PageGestureBridge.IsEnabledSetting(SettingsManager.GetCached("SwipeNavigationEnabled"));
 
         private static bool IsPointOverView(Point pt, FrameworkElement view, FrameworkElement root)
         {
@@ -3645,6 +3662,18 @@ namespace EdgeRebuild
                         break;
                     case "ShowFavoritesBar":
                         ShowFavoritesBar(newValue == "True" || newValue == "true");
+                        break;
+                    case "SwipeNavigationEnabled":
+                        {
+                            bool enabled = newValue == "True" || newValue == "true";
+                            _hostSwipeDetector.Reset();
+                            foreach (var item in _tabManager.Tabs)
+                            {
+                                if (item.Tab != null)
+                                    _ = item.Tab.ExecuteScriptAsync(
+                                        PageGestureBridge.BuildSwipeEnabledScript(enabled));
+                            }
+                        }
                         break;
                     case "DoNotTrack":
                         {

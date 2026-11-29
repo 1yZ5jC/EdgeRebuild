@@ -33,11 +33,15 @@ namespace EdgeRebuild.Core
                 _count = 0;
             }
 
-            // 方向改变：上一段手势作废，从新方向重新累计
+            // 方向改变：只有反向幅度足够大（超过已累计的一半）才作废重来；
+            // 触摸板抖动产生的小幅反向事件只冲减累计，避免一次连续横滑被拆散。
             if ((_accumulated > 0 && delta < 0) || (_accumulated < 0 && delta > 0))
             {
-                _accumulated = 0;
-                _count = 0;
+                if (Math.Abs(delta) * 2 >= Math.Abs(_accumulated))
+                {
+                    _accumulated = 0;
+                    _count = 0;
+                }
             }
 
             _lastMs = nowMs;

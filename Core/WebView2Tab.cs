@@ -605,6 +605,9 @@ namespace EdgeRebuild.Core
         {
             if (_isSuspended || _disposed) return;
             LoadingChanged?.Invoke(false);
+            _ = ExecuteScriptAsync(PageGestureBridge.BuildSwipeEnabledScript(
+                PageGestureBridge.IsEnabledSetting(
+                    Services.SettingsManager.GetCached("SwipeNavigationEnabled"))));
 
             if (e.IsSuccess)
             {

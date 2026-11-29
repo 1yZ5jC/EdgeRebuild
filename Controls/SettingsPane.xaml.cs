@@ -16,6 +16,7 @@ namespace EdgeRebuild.Controls
         private readonly UISettings _uiSettings = new UISettings();
         private RadioButton _spartanRadio = null!, _modernIERadio = null!, _edgeRadio = null!, _webviewRadio = null!;
         private ToggleSwitch _askToggle = null!, _suspendToggle = null!, _doNotTrackToggle = null!, _autoCleanDownloadToggle = null!, _restoreToggle = null!, _favoritesBarToggle = null!, _systemTitleBarToggle = null!;
+        private ToggleSwitch _swipeNavigationToggle = null!;
         private ToggleSwitch _forceLegacyToggle = null!;
         private TextBlock _forceLegacyStatus = null!;
         private ComboBox _ntpTypeCombo = null!;
@@ -80,6 +81,20 @@ namespace EdgeRebuild.Controls
 
             _restoreToggle = new ToggleSwitch { Header = "启动时恢复上次会话", Margin = new Thickness(0, 0, 0, 8) };
             generalPanel.Children.Add(_restoreToggle);
+
+            _swipeNavigationToggle = new ToggleSwitch
+            {
+                Header = "页面内左右滑动前进/后退（触摸与触摸板）",
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            generalPanel.Children.Add(_swipeNavigationToggle);
+            generalPanel.Children.Add(new TextBlock
+            {
+                Text = "右滑后退、左滑前进；网页还能左右滚动时优先滚网页，滚动到边缘才翻页。冲突时可关闭。",
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.75,
+                Margin = new Thickness(0, 0, 0, 12)
+            });
 
             generalPanel.Children.Add(new TextBlock { Text = "新标签页主页类型", FontWeight = Windows.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
             _ntpTypeCombo = new ComboBox { Margin = new Thickness(0, 0, 0, 12) };
@@ -298,6 +313,9 @@ namespace EdgeRebuild.Controls
                 string restoreSession = await SettingsManager.GetAsync("RestoreSession") ?? "True";
                 _restoreToggle.IsOn = (restoreSession == "True" || restoreSession == "true");
 
+                string swipeNavigation = await SettingsManager.GetAsync("SwipeNavigationEnabled") ?? "True";
+                _swipeNavigationToggle.IsOn = (swipeNavigation == "True" || swipeNavigation == "true");
+
                 _forceLegacyToggle.IsOn = DebugOptions.ForceLegacyWindowMode;
                 UpdateForceLegacyStatus();
 
@@ -353,6 +371,7 @@ namespace EdgeRebuild.Controls
                     _homePageDebounce.Start();
                 };
                 _restoreToggle.Toggled += async (s, e) => await SettingsManager.SetAsync("RestoreSession", _restoreToggle.IsOn.ToString());
+                _swipeNavigationToggle.Toggled += async (s, e) => await SettingsManager.SetAsync("SwipeNavigationEnabled", _swipeNavigationToggle.IsOn.ToString());
                 _favoritesBarToggle.Toggled += async (s, e) => await SettingsManager.SetAsync("ShowFavoritesBar", _favoritesBarToggle.IsOn.ToString());
                 _systemTitleBarToggle.Toggled += async (s, e) => await SettingsManager.SetAsync("ShowSystemTitleBar", _systemTitleBarToggle.IsOn.ToString());
                 _forceLegacyToggle.Toggled += (s, e) =>
