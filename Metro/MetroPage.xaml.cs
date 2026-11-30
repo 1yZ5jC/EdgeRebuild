@@ -4,6 +4,7 @@ using Microsoft.Web.WebView2.Core;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
@@ -143,6 +144,7 @@ namespace EdgeRebuild.Metro
             _tabsPanel.ExpandRequested += TabsPanel_ExpandRequested;
             _tabsPanel.CloseAllRequested += TabsPanel_CloseAllRequested;
             _tabsPanel.DismissRequested += TabsPanel_DismissRequested;
+            _tabsPanel.TabContextMenuRequested += TabsPanel_TabContextMenuRequested;
 
             var style = new Style(typeof(FlyoutPresenter));
             style.Setters.Add(new Setter(FlyoutPresenter.PaddingProperty, new Thickness(0)));
@@ -657,7 +659,8 @@ namespace EdgeRebuild.Metro
         private void AddressBar_MoreRequested()
         {
             var menu = BuildMoreMenu();
-            menu.ShowAt(AddressBar);
+            menu.Placement = FlyoutPlacementMode.Top;   // 从“…”按钮向上展开，明确来源
+            menu.ShowAt(AddressBar.MoreAnchor);
         }
         private async void AddressBar_UrlSubmitted(string input)
         {
@@ -693,6 +696,103 @@ namespace EdgeRebuild.Metro
         private void TabStrip_TabSelected(TabViewItem viewItem) => _ = _tabManager.SwitchToTabAsync(viewItem);
         private void TabStrip_TabCloseRequested(TabViewItem viewItem) => _ = _tabManager.CloseTabAsync(viewItem);
         private void TabStrip_NewTabRequested() => _ = _tabManager.CreateTabAsync(_defaultEngine, "about:blank", false, true);
+
+        // ---- 标签右键菜单（标签条 / 底部面板 / 全屏网格共用） ----
+        private void TabStrip_TabContextMenuRequested(object? sender, MetroTabMenuEventArgs e)
+            => ShowTabContextMenu(e.Item, e.Anchor);
+
+        private void TabsPanel_TabContextMenuRequested(object? sender, MetroTabMenuEventArgs e)
+            => ShowTabContextMenu(e.Item, e.Anchor);
+
+        private void TabGrid_TabContextMenuRequested(object? sender, MetroTabMenuEventArgs e)
+            => ShowTabContextMenu(e.Item, e.Anchor);
+
+        private void ShowTabContextMenu(TabViewItem item, FrameworkElement anchor)
+        {
+            if (item == null || anchor == null || _tabManager == null) return;
+
+            var menu = new MenuFlyout();
+
+            var newTabItem = new MenuFlyoutItem
+            {
+                Text = "新建标签页",
+                Icon = new FontIcon { Glyph = "\xE710", FontFamily = new FontFamily("Segoe MDL2 Assets") }
+            };
+            newTabItem.Click += (s, a) =>
+                _ = _tabManager.CreateTabAsync(_defaultEngine, "about:blank", false, true);
+            menu.Items.Add(newTabItem);
+
+            var reloadItem = new MenuFlyoutItem
+            {
+                Text = "重新加载",
+                Icon = new FontIcon { Glyph = "\xE72C", FontFamily = new FontFamily("Segoe MDL2 Assets") }
+            };
+            reloadItem.Click += (s, a) => _ = _tabManager.ReloadTabAsync(item);
+            menu.Items.Add(reloadItem);
+
+            var copyItem = new MenuFlyoutItem
+            {
+                Text = "复制网址",
+                Icon = new FontIcon { Glyph = "\xE8C8", FontFamily = new FontFamily("Segoe MDL2 Assets") }
+            };
+            copyItem.Click += (s, a) =>
+            {
+                string? url = !string.IsNullOrEmpty(item.Tab?.CurrentUrl)
+                    ? item.Tab.CurrentUrl : item.FallbackUrl;
+                if (string.IsNullOrEmpty(url) || url == "about:blank")
+                    NotificationService.ShowToast("复制网址", "当前标签页没有可复制的网址");
+                else
+                    CopyText(url);
+            };
+            menu.Items.Add(copyItem);
+
+            menu.Items.Add(new MenuFlyoutSeparator());
+
+            var closeItem = new MenuFlyoutItem
+            {
+                Text = "关闭标签页",
+                Icon = new FontIcon { Glyph = "\xE711", FontFamily = new FontFamily("Segoe MDL2 Assets") }
+            };
+            closeItem.Click += (s, a) => _ = CloseTabItemsAsync(new[] { item });
+            menu.Items.Add(closeItem);
+
+            var closeOthersItem = new MenuFlyoutItem
+            {
+                Text = "关闭其他标签页",
+                IsEnabled = _tabManager.Tabs.Count > 1
+            };
+            closeOthersItem.Click += (s, a) =>
+                _ = CloseTabItemsAsync(_tabManager.Tabs.Where(t => t != item).ToList());
+            menu.Items.Add(closeOthersItem);
+
+            int index = _tabManager.GetTabIndex(item);
+            var closeRightItem = new MenuFlyoutItem
+            {
+                Text = "关闭右侧标签页",
+                IsEnabled = index >= 0 && index < _tabManager.Tabs.Count - 1
+            };
+            closeRightItem.Click += (s, a) =>
+            {
+                // 菜单打开后标签可能已被页面/脚本关闭，点击时重新取索引。
+                int currentIndex = _tabManager.GetTabIndex(item);
+                if (currentIndex >= 0)
+                    _ = CloseTabItemsAsync(_tabManager.Tabs.Skip(currentIndex + 1).ToList());
+            };
+            menu.Items.Add(closeRightItem);
+
+            // 标签都贴在窗口底部：统一向上展开，让菜单明确从被右击的标签长出，
+            // 而不是被系统挤到窗口中间。
+            menu.Placement = FlyoutPlacementMode.Top;
+            menu.ShowAt(anchor);
+        }
+
+        private async Task CloseTabItemsAsync(IReadOnlyList<TabViewItem> items)
+        {
+            foreach (var item in items.ToList())
+                await _tabManager.CloseTabAsync(item);
+            RefreshTabsPanelIfOpen();
+            RefreshGridIfOpen();
+        }
 
         // 标签条右端“…”：标签视图 / 关闭所有标签 / 新建窗口 / 设置
         private void TabStrip_MoreRequested()
@@ -733,11 +833,26 @@ namespace EdgeRebuild.Metro
             settingsItem.Click += (s, a) => OpenSettingsPanel();
             menu.Items.Add(settingsItem);
 
-            menu.ShowAt(TabStrip);
+            menu.Placement = FlyoutPlacementMode.Top;   // 从标签条“…”向上展开
+            menu.ShowAt(TabStrip.MoreAnchor);
         }
 
         private async Task CloseAllTabsAsync()
         {
+            if (_tabManager == null || _tabManager.Tabs.Count == 0) return;
+
+            // 一次关闭全部标签不可撤销，先确认；关闭后 TabCountChanged 会自动补一个空白标签页。
+            var dialog = new ContentDialog
+            {
+                Title = "关闭所有标签页？",
+                Content = $"将关闭当前窗口的 {_tabManager.Tabs.Count} 个标签页。",
+                PrimaryButtonText = "关闭全部",
+                CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Close
+            };
+            PlatformCompat.SetDialogRoot(dialog, this);
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
             var items = new List<TabViewItem>(_tabManager.Tabs);
             foreach (var item in items)
                 await _tabManager.CloseTabAsync(item, addToClosed: false);
@@ -774,8 +889,12 @@ namespace EdgeRebuild.Metro
         // ---- 「更多」菜单：主界面功能补全（阅读模式/朗读/打印/收藏/复制网址） ----
         private void CommandBar_MoreClicked()
         {
-            CloseCommandBar();
-            BuildMoreMenu().ShowAt(this, new Point(ActualWidth / 2, ActualHeight - 40));
+            // 菜单锚定命令栏“更多”按钮；先保留命令栏，等菜单关闭再收起，
+            // 避免锚点被 Collapsed 后菜单跳到窗口中间或直接消失。
+            var menu = BuildMoreMenu();
+            menu.Placement = FlyoutPlacementMode.Top;
+            menu.Closed += (s, e) => CloseCommandBar();
+            menu.ShowAt(CommandBar.MoreAnchor);
         }
 
         private MenuFlyout BuildMoreMenu()
@@ -806,6 +925,18 @@ namespace EdgeRebuild.Metro
             };
             printItem.Click += (s, a) => _ = PrintCurrentTabAsync();
             menu.Items.Add(printItem);
+
+            var findItem = new MenuFlyoutItem
+            {
+                Text = "在页面中查找",
+                Icon = new FontIcon { Glyph = "\xE721", FontFamily = new FontFamily("Segoe MDL2 Assets") }
+            };
+            findItem.Click += (s, a) =>
+            {
+                ShowBottomBar();
+                FindBar.Show();
+            };
+            menu.Items.Add(findItem);
 
             var shareItem = new MenuFlyoutItem
             {
@@ -866,6 +997,14 @@ namespace EdgeRebuild.Metro
             };
             homeItem.Click += (s, a) => { _ = _tabManager?.CreateTabAsync(_defaultEngine, "about:blank", false, true); };
             menu.Items.Add(homeItem);
+
+            var restoreItem = new MenuFlyoutItem
+            {
+                Text = "恢复关闭的标签页",
+                Icon = new FontIcon { Glyph = "\xE7A7", FontFamily = new FontFamily("Segoe MDL2 Assets") }
+            };
+            restoreItem.Click += (s, a) => RestoreClosedTab();
+            menu.Items.Add(restoreItem);
 
             var fullscreenItem = new MenuFlyoutItem
             {

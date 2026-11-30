@@ -7,6 +7,7 @@ using Windows.UI;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
 
@@ -23,6 +24,7 @@ namespace EdgeRebuild.Metro
         public event Action<TabViewItem>? TabCloseRequested;
         public event Action? NewTabRequested;
         public event Action? MoreRequested;
+        public event EventHandler<MetroTabMenuEventArgs>? TabContextMenuRequested;
 
         private Button? _currentTabButton;
 
@@ -33,7 +35,14 @@ namespace EdgeRebuild.Metro
             // 圆圈颜色跟随按钮可用状态：禁用时灰圈，启用时白圈。
             foreach (var button in new[] { NewTabBtn, MoreBtn })
                 button.IsEnabledChanged += (s, e) => ApplyCircleRing((Button)s);
+
+            // 鼠标滚轮横向滚动标签条：标签很多时不必先找滚动条或按住 Shift。
+            StripScroll.AddHandler(UIElement.PointerWheelChangedEvent,
+                new PointerEventHandler(StripScroll_PointerWheelChanged), true);
         }
+
+        /// <summary>标签条“…”按钮：供 MenuFlyout 锚定，避免菜单飘到窗口中间。</summary>
+        public FrameworkElement MoreAnchor => MoreBtn;
 
         /// <summary>设置页开关：关闭时去掉 +/… 按钮的外围圆圈。</summary>
         public void SetCircleButtonsVisible(bool visible)
@@ -190,8 +199,51 @@ namespace EdgeRebuild.Metro
                 if (e.OriginalSource is DependencyObject src && !IsWithinCloseButton(src, closeBtn))
                     TabSelected?.Invoke(item);
             };
+
+            // 右键菜单与中键关闭：与桌面浏览器/IE11 的标签操作保持一致。
+            // AddHandler(handledEventsToo) 防止 Button/ScrollViewer 先行处理掉事件。
+            btn.AddHandler(UIElement.RightTappedEvent,
+                new RightTappedEventHandler(Tab_RightTapped), true);
+            btn.AddHandler(UIElement.PointerPressedEvent,
+                new PointerEventHandler(Tab_PointerPressed), true);
+
             AutomationProperties.SetName(btn, $"标签页：{item.Tab.Title ?? "新标签页"}");
             return btn;
+        }
+
+        private void Tab_RightTapped(object sender, RightTappedRoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is TabViewItem item)
+            {
+                e.Handled = true;
+                TabContextMenuRequested?.Invoke(this, new MetroTabMenuEventArgs(item, btn));
+            }
+        }
+
+        private void Tab_PointerPressed(object sender, PointerRoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is TabViewItem item
+                && e.GetCurrentPoint(btn).Properties.IsMiddleButtonPressed)
+            {
+                e.Handled = true;
+                TabCloseRequested?.Invoke(item);
+            }
+        }
+
+        private void StripScroll_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+        {
+            if (StripScroll.ScrollableWidth <= 0) return;
+            var props = e.GetCurrentPoint(StripScroll).Properties;
+            int delta = props.MouseWheelDelta;
+            if (delta == 0) return;
+
+            // 纵向轮：向下滚（delta<0）→ 标签条向右；横向轮：正值本身代表向右。
+            double target = props.IsHorizontalMouseWheel
+                ? StripScroll.HorizontalOffset + delta
+                : StripScroll.HorizontalOffset - delta;
+            target = Math.Max(0, Math.Min(StripScroll.ScrollableWidth, target));
+            StripScroll.ChangeView(target, null, null, true);
+            e.Handled = true;
         }
 
         private bool IsWithinCloseButton(DependencyObject src, Button closeBtn)

@@ -41,11 +41,14 @@
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"/>
                             <Border x:Name="Hover" Background="Transparent"/>
-                            <ContentPresenter Content="{TemplateBinding Content}"
-                                              ContentTemplate="{TemplateBinding ContentTemplate}"
-                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalContentAlignment="Center"
-                                              HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                            <!-- 模板必须显式消费 Padding，否则 favicon 会贴住标签左边缘。 -->
+                            <Border Padding="{TemplateBinding Padding}" Background="Transparent">
+                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalContentAlignment="Center"
+                                                  HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                            </Border>
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>

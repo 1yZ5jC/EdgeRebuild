@@ -26,6 +26,9 @@ namespace EdgeRebuild.Metro
         public event Action<string>? UrlSubmitted;
         public event Action? ContentAreaFocusRequested;   // Esc/提交后把焦点还给页面内容
 
+        /// <summary>地址栏“…”按钮：供 MenuFlyout 锚定，避免菜单飘到地址栏中间。</summary>
+        public FrameworkElement MoreAnchor => MoreBtn;
+
         public MetroAddressBarControl()
         {
             InitializeComponent();

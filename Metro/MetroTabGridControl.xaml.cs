@@ -27,6 +27,7 @@ namespace EdgeRebuild.Metro
         public event Action<TabViewItem>? TabCloseRequested;
         public event Action? NewTabRequested;
         public event Action? DismissRequested;
+        public event EventHandler<MetroTabMenuEventArgs>? TabContextMenuRequested;
 
         private readonly Dictionary<TabViewItem, Border> _cards = new Dictionary<TabViewItem, Border>();
         private readonly Dictionary<TabViewItem, bool> _thumbReady = new Dictionary<TabViewItem, bool>();
@@ -165,11 +166,36 @@ namespace EdgeRebuild.Metro
             _cards[item] = card;
             _thumbReady[item] = false;
 
+            // 右键菜单与中键关闭：与底部标签条/标签面板一致。
+            card.AddHandler(UIElement.RightTappedEvent,
+                new RightTappedEventHandler(Card_RightTapped), true);
+            card.AddHandler(UIElement.PointerPressedEvent,
+                new PointerEventHandler(Card_PointerPressed), true);
+
             // favicon 占位
             if (!string.IsNullOrEmpty(item.Tab.FaviconUri))
                 _ = LoadFaviconAsync(item, favIcon);
 
             return card;
+        }
+
+        private void Card_RightTapped(object sender, RightTappedRoutedEventArgs e)
+        {
+            if (sender is Border card && card.Tag is TabViewItem item)
+            {
+                e.Handled = true;
+                TabContextMenuRequested?.Invoke(this, new MetroTabMenuEventArgs(item, card));
+            }
+        }
+
+        private void Card_PointerPressed(object sender, PointerRoutedEventArgs e)
+        {
+            if (sender is Border card && card.Tag is TabViewItem item
+                && e.GetCurrentPoint(card).Properties.IsMiddleButtonPressed)
+            {
+                e.Handled = true;
+                TabCloseRequested?.Invoke(item);
+            }
         }
 
         private void CloseCardBtn_Click(object sender, RoutedEventArgs e)

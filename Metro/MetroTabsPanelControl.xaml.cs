@@ -7,6 +7,7 @@ using Windows.UI;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
@@ -26,6 +27,7 @@ namespace EdgeRebuild.Metro
         public event Action? ExpandRequested;
         public event Action? CloseAllRequested;
         public event Action? DismissRequested;
+        public event EventHandler<MetroTabMenuEventArgs>? TabContextMenuRequested;
 
         private sealed class CardRefs
         {
@@ -68,6 +70,7 @@ namespace EdgeRebuild.Metro
 
             EmptyHint.Visibility = tabs == null || tabs.Count == 0
                 ? Visibility.Visible : Visibility.Collapsed;
+            CountText.Text = $"({tabs?.Count ?? 0})";
             Log($"Refresh: 标签数={tabs?.Count ?? 0} 已建卡片={built}");
 
             _ = CaptureAllAsync(tabs, gen);
@@ -161,10 +164,35 @@ namespace EdgeRebuild.Metro
 
             _cards[item] = new CardRefs { Card = card, Thumb = thumb, Ring = ring };
 
+            // 右键菜单与中键关闭：面板内直接操作标签，不必先切到该标签。
+            card.AddHandler(UIElement.RightTappedEvent,
+                new RightTappedEventHandler(Card_RightTapped), true);
+            card.AddHandler(UIElement.PointerPressedEvent,
+                new PointerEventHandler(Card_PointerPressed), true);
+
             if (!string.IsNullOrEmpty(item.Tab.FaviconUri))
                 _ = LoadFaviconAsync(item, favicon);
 
             return card;
+        }
+
+        private void Card_RightTapped(object sender, RightTappedRoutedEventArgs e)
+        {
+            if (sender is Border card && card.Tag is TabViewItem item)
+            {
+                e.Handled = true;
+                TabContextMenuRequested?.Invoke(this, new MetroTabMenuEventArgs(item, card));
+            }
+        }
+
+        private void Card_PointerPressed(object sender, PointerRoutedEventArgs e)
+        {
+            if (sender is Border card && card.Tag is TabViewItem item
+                && e.GetCurrentPoint(card).Properties.IsMiddleButtonPressed)
+            {
+                e.Handled = true;
+                TabCloseRequested?.Invoke(item);
+            }
         }
 
         private static async Task LoadFaviconAsync(TabViewItem item, Image favicon)
@@ -328,6 +356,8 @@ namespace EdgeRebuild.Metro
             closeAllItem.Click += (s, a) => CloseAllRequested?.Invoke();
             menu.Items.Add(closeAllItem);
 
+            // 面板贴在窗口底部，菜单从“…”按钮向上展开，明确锚点。
+            menu.Placement = FlyoutPlacementMode.Top;
             menu.ShowAt(MoreBtn);
         }
 

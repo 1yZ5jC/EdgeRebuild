@@ -36,7 +36,8 @@
                 TabSelected="TabStrip_TabSelected"
                 TabCloseRequested="TabStrip_TabCloseRequested"
                 NewTabRequested="TabStrip_NewTabRequested"
-                MoreRequested="TabStrip_MoreRequested"/>
+                MoreRequested="TabStrip_MoreRequested"
+                TabContextMenuRequested="TabStrip_TabContextMenuRequested"/>
 
             <!-- 底部地址栏 -->
             <metro:MetroAddressBarControl x:Name="AddressBar" Grid.Row="1"
@@ -91,6 +92,7 @@
             TabSelected="TabGrid_TabSelected"
             TabCloseRequested="TabGrid_TabCloseRequested"
             NewTabRequested="TabGrid_NewTabRequested"
-            DismissRequested="TabGrid_DismissRequested"/>
+            DismissRequested="TabGrid_DismissRequested"
+            TabContextMenuRequested="TabGrid_TabContextMenuRequested"/>
     </Grid>
 </Page>

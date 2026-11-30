@@ -61,10 +61,14 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- 标题栏：标签页 + 新建 / 展开 / 关闭 -->
+        <!-- 标题栏：标签页 + 数量 + 新建 / 展开 / 关闭 -->
         <Grid Grid.Row="0" Padding="16,0,8,0">
-            <TextBlock Text="标签页" FontFamily="Segoe UI Light" FontSize="18"
-                       Foreground="White" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="标签页" FontFamily="Segoe UI Light" FontSize="18"
+                           Foreground="White" VerticalAlignment="Center"/>
+                <TextBlock x:Name="CountText" Text="(0)" FontFamily="Segoe UI" FontSize="12"
+                           Foreground="#FF8E8E8E" VerticalAlignment="Center" Margin="8,3,0,0"/>
+            </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button x:Name="NewTabBtn" Content="&#xE710;" Style="{StaticResource PanelIconButtonStyle}"
                         Click="NewTabBtn_Click" ToolTipService.ToolTip="新建标签"

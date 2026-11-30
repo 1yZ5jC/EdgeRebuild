@@ -91,7 +91,7 @@
                     <TextBlock Text="设置" FontSize="11" Margin="0,3,0,0" TextAlignment="Center"/>
                 </StackPanel>
             </Button>
-            <Button Click="MoreBtn_Click" Style="{StaticResource CommandBarButtonStyle}"
+            <Button x:Name="MoreBtn" Click="MoreBtn_Click" Style="{StaticResource CommandBarButtonStyle}"
                     AutomationProperties.Name="更多操作">
                 <StackPanel VerticalAlignment="Center">
                     <FontIcon Glyph="&#xE712;" FontFamily="Segoe MDL2 Assets" FontSize="18"/>
