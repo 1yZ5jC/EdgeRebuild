@@ -56,9 +56,6 @@
             VerticalAlignment="Bottom" Visibility="Collapsed"
             NewTabClicked="CommandBar_NewTabClicked"
             TabsClicked="CommandBar_TabsClicked"
-            RefreshClicked="CommandBar_RefreshClicked"
-            FullscreenClicked="CommandBar_FullscreenClicked"
-            SettingsClicked="CommandBar_SettingsClicked"
             MoreClicked="CommandBar_MoreClicked"/>
 
         <!-- 页内查找栏覆盖层（Ctrl+F 唤出；位于底部组合条之上） -->

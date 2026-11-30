@@ -11,9 +11,6 @@ namespace EdgeRebuild.Metro
     {
         public event Action? NewTabClicked;
         public event Action? TabsClicked;
-        public event Action? RefreshClicked;
-        public event Action? FullscreenClicked;
-        public event Action? SettingsClicked;
         public event Action? MoreClicked;
 
         public MetroAppBarControl()
@@ -26,13 +23,8 @@ namespace EdgeRebuild.Metro
 
         public void UpdateTabCount(int count) => TabCountText.Text = $"({count})";
 
-        public void SetFullscreenText(bool fullscreen) => FullscreenText.Text = fullscreen ? "退出全屏" : "全屏";
-
         private void NewTabBtn_Click(object sender, RoutedEventArgs e) => NewTabClicked?.Invoke();
         private void TabsBtn_Click(object sender, RoutedEventArgs e) => TabsClicked?.Invoke();
-        private void RefreshBtn_Click(object sender, RoutedEventArgs e) => RefreshClicked?.Invoke();
-        private void FullscreenBtn_Click(object sender, RoutedEventArgs e) => FullscreenClicked?.Invoke();
-        private void SettingsBtn_Click(object sender, RoutedEventArgs e) => SettingsClicked?.Invoke();
         private void MoreBtn_Click(object sender, RoutedEventArgs e) => MoreClicked?.Invoke();
     }
 }

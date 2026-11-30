@@ -427,7 +427,6 @@ namespace EdgeRebuild.Metro
                     return;
                 }
                 _isFullscreen = !_isFullscreen;
-                if (_commandBarOpen) CommandBar.SetFullscreenText(_isFullscreen);
                 if (_isFullscreen)
                 {
                     // IE11 全屏没有任何 chrome：先收起所有面板与命令栏，再隐藏底栏。
@@ -459,7 +458,6 @@ namespace EdgeRebuild.Metro
             _commandBarOpen = true;
             ShowBottomBar();
             CommandBar.UpdateTabCount(_tabManager.Tabs.Count);
-            CommandBar.SetFullscreenText(_isFullscreen);
             CommandBar.Visibility = Visibility.Visible;
             CommandBar.RenderTransform = new TranslateTransform { Y = 48 };
             var sb = new Storyboard();
@@ -794,7 +792,7 @@ namespace EdgeRebuild.Metro
             RefreshGridIfOpen();
         }
 
-        // 标签条右端“…”：标签视图 / 关闭所有标签 / 新建窗口 / 设置
+        // 标签条右端“…”：只放标签/窗口操作，浏览器级命令归地址栏“…”菜单
         private void TabStrip_MoreRequested()
         {
             var menu = new MenuFlyout();
@@ -822,16 +820,6 @@ namespace EdgeRebuild.Metro
             };
             newWindowItem.Click += (s, a) => _ = WindowManager.OpenMetroWindowAsync(_defaultEngine, "about:blank");
             menu.Items.Add(newWindowItem);
-
-            menu.Items.Add(new MenuFlyoutSeparator());
-
-            var settingsItem = new MenuFlyoutItem
-            {
-                Text = "设置",
-                Icon = new FontIcon { Glyph = "\xE713", FontFamily = new FontFamily("Segoe MDL2 Assets") }
-            };
-            settingsItem.Click += (s, a) => OpenSettingsPanel();
-            menu.Items.Add(settingsItem);
 
             menu.Placement = FlyoutPlacementMode.Top;   // 从标签条“…”向上展开
             menu.ShowAt(TabStrip.MoreAnchor);
@@ -869,23 +857,6 @@ namespace EdgeRebuild.Metro
             CloseCommandBar();
             ToggleTabsPanel();
         }
-        private void CommandBar_RefreshClicked()
-        {
-            CloseCommandBar();
-            _ = _tabManager.CurrentTab?.RefreshAsync();
-        }
-        private void CommandBar_FullscreenClicked()
-        {
-            CloseCommandBar();
-            ToggleFullscreen();
-        }
-        private void CommandBar_SettingsClicked()
-        {
-            CloseCommandBar();
-            if (_settingsOpen) CloseSettingsPanel();
-            else OpenSettingsPanel();
-        }
-
         // ---- 「更多」菜单：主界面功能补全（阅读模式/朗读/打印/收藏/复制网址） ----
         private void CommandBar_MoreClicked()
         {
@@ -1013,6 +984,17 @@ namespace EdgeRebuild.Metro
             };
             fullscreenItem.Click += (s, a) => ToggleFullscreen();
             menu.Items.Add(fullscreenItem);
+
+            menu.Items.Add(new MenuFlyoutSeparator());
+
+            // 设置归入地址栏“…”：标签条“…”只保留标签/窗口操作，职责更清晰。
+            var settingsItem = new MenuFlyoutItem
+            {
+                Text = "设置",
+                Icon = new FontIcon { Glyph = "\xE713", FontFamily = new FontFamily("Segoe MDL2 Assets") }
+            };
+            settingsItem.Click += (s, a) => OpenSettingsPanel();
+            menu.Items.Add(settingsItem);
 
             return menu;
         }
