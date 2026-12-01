@@ -22,14 +22,16 @@ namespace EdgeRebuild.Metro
 {
     /// <summary>
     /// Metro IE 风格窗口：底部只有标签条 + 地址栏，其余功能收进底部命令栏（Windows 8.1 AppBar
-    /// 形态，平时隐藏、右键唤出）；网页空白处右键同样唤出命令栏，链接/图片/选区右键弹就近
-    /// 小菜单。色板固定（MetroColorPalette），与主窗口皮肤完全隔离；快捷键自处理。
+    /// 形态，平时隐藏、右键唤出）；网页空白处右键同样唤出命令栏，链接/图片/选区/输入框右键
+    /// 弹出与主窗口一致的完整网页菜单。色板固定（MetroColorPalette），与主窗口皮肤完全隔离；
+    /// 快捷键自处理。
     /// </summary>
     public sealed partial class MetroPage : Page
     {
         private EngineType _defaultEngine;
         private object? _appWindow;   // AppWindow（18362+）；object 避免 17763 类型解析失败
         private TabManager _tabManager = null!;
+        private TabContextMenuManager _contextMenuManager = null!;
         private int _sessionSlot;
         private bool _webView2MissingNoticePending;
         private bool _gridOpen;
@@ -353,6 +355,15 @@ namespace EdgeRebuild.Metro
             _tabManager.ParticipatesInSession = false;   // Metro 独立窗口不写共享会话，避免覆盖主窗口恢复快照
             _tabManager.Initialize(null, ContentPanel);
             _sweptPane?.Initialize(_tabManager);
+            _contextMenuManager = new TabContextMenuManager(
+                _tabManager,
+                _defaultEngine,
+                () => _tabManager.CurrentTab?.Engine ?? _defaultEngine,
+                PrintCurrentTabAsync,
+                ViewSourceAsync,
+                onShareRequested: ShareCurrentTabAsync,
+                applyTheme: ApplyMetroMenuTheme,
+                getDefaultEngine: () => _defaultEngine);
             _tabManager.TabCreated += AttachStripRefresh;
             _tabManager.TabClosed += viewItem =>
             {
@@ -1406,6 +1417,45 @@ namespace EdgeRebuild.Metro
                 await edgeTab.ExecuteScriptAsync("window.print();");
         }
 
+        // ---- 查看页面源代码（双引擎，与主窗口一致） ----
+        private async Task ViewSourceAsync()
+        {
+            var tab = _tabManager?.CurrentTab;
+            if (tab == null) return;
+            try
+            {
+                string html = (await tab.ExecuteScriptAsync("document.documentElement.outerHTML;")) ?? "";
+                html = html.Trim('"').Replace("\\\"", "\"").Replace("\\n", "\n").Replace("\\t", "\t");
+                var dialog = new ContentDialog
+                {
+                    Title = "页面源代码",
+                    Content = new ScrollViewer
+                    {
+                        Content = new TextBlock
+                        {
+                            Text = html,
+                            FontSize = 10,
+                            IsTextSelectionEnabled = true
+                        }
+                    },
+                    PrimaryButtonText = "关闭"
+                };
+                PlatformCompat.SetDialogRoot(dialog, this);
+                await dialog.ShowAsync();
+            }
+            catch (Exception ex)
+            {
+                var dialog = new ContentDialog
+                {
+                    Title = "错误",
+                    Content = $"获取源代码失败：{ex.Message}",
+                    CloseButtonText = "确定"
+                };
+                PlatformCompat.SetDialogRoot(dialog, this);
+                await dialog.ShowAsync();
+            }
+        }
+
         // ---- 收藏 / 复制网址 ----
         private async void AddCurrentToFavorites()
         {
@@ -1814,11 +1864,17 @@ namespace EdgeRebuild.Metro
             return false;
         }
 
-        // ---- 网页右键：空白 → 命令栏；链接/图片/选区 → 就近小菜单 ----
+        // ---- 网页右键：空白 → 命令栏；链接/图片/选区/可编辑区域 → 完整网页菜单 ----
         private void OnTabContextMenuRequested(TabContextMenuEventArgs args)
         {
-            ShowMetroContextMenu(args.MenuType, args.LinkUrl, args.ImageUrl, args.SelectionText,
-                new Point(args.Location.X, args.Location.Y));
+            // Metro IE 的空白处右键仍是 AppBar；但输入框、选区、链接、图片
+            // 需要与主窗口一致的复制/粘贴/搜索/标记等操作，不能再一律唤命令栏。
+            if (args.MenuType == ContextMenuType.Page && !args.IsEditable && !args.HasSelection)
+            {
+                OpenCommandBar();
+                return;
+            }
+            _contextMenuManager?.ShowWebContextMenu(args, this);
         }
 
         private async void CtxPollTimer_Tick(object? sender, object e)
@@ -1947,73 +2003,47 @@ namespace EdgeRebuild.Metro
 
         private void ShowEdgeHtmlContextMenu(string raw)
         {
-            // marker 格式：kind|x|y|encodeURIComponent(值)
+            // marker 格式：kind|x|y|encodeURIComponent(值)|editable|hasSelection
             var parts = raw.Split('|');
             if (parts.Length < 3) return;
             string kind = parts[0];
-            if (!double.TryParse(parts[1], out double x) || !double.TryParse(parts[2], out double y)) return;
-            string val = parts.Length > 3 ? Uri.UnescapeDataString(parts[3]) : "";
-            switch (kind)
-            {
-                case "link":
-                    ShowMetroContextMenu(ContextMenuType.Link, val, null, "", new Point(x, y));
-                    break;
-                case "image":
-                    ShowMetroContextMenu(ContextMenuType.Image, null, val, "", new Point(x, y));
-                    break;
-                case "selection":
-                    ShowMetroContextMenu(ContextMenuType.Selection, null, null, val, new Point(x, y));
-                    break;
-                default:
-                    OpenCommandBar();
-                    break;
-            }
-        }
-
-        private void ShowMetroContextMenu(ContextMenuType type, string? linkUrl, string? imageUrl, string? selection, Point pt)
-        {
-            var tabManager = _tabManager;
-            if (tabManager == null) return;
-
-            // 空白处右键 → 唤出底部命令栏（Windows 8.1：内容区右键 = AppBar）
-            if (type == ContextMenuType.Page)
-            {
-                OpenCommandBar();
+            if (!double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
+                || !double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double y))
                 return;
-            }
+            string val = parts.Length > 3 ? Uri.UnescapeDataString(parts[3]) : "";
 
-            EngineType engine = tabManager.CurrentTab?.Engine ?? _defaultEngine;
-            var menu = new MenuFlyout();
-
-            if (type == ContextMenuType.Link && !string.IsNullOrEmpty(linkUrl))
+            var edge = _tabManager?.CurrentTab as EdgeHtmlTab;
+            var args = new TabContextMenuEventArgs
             {
-                var openItem = new MenuFlyoutItem { Text = "在新标签打开" };
-                openItem.Click += (s, a) => _ = tabManager.CreateTabAsync(engine, linkUrl, false, true);
-                menu.Items.Add(openItem);
-
-                var copyItem = new MenuFlyoutItem { Text = "复制链接" };
-                copyItem.Click += (s, a) => CopyText(linkUrl);
-                menu.Items.Add(copyItem);
-            }
-            else if (type == ContextMenuType.Image && !string.IsNullOrEmpty(imageUrl))
+                CanGoBack = edge?.CanGoBack ?? false,
+                CanGoForward = edge?.CanGoForward ?? false,
+                Location = new Point(x, y),
+                MenuType = kind switch
+                {
+                    "link" => ContextMenuType.Link,
+                    "image" => ContextMenuType.Image,
+                    "selection" => ContextMenuType.Selection,
+                    _ => ContextMenuType.Page
+                }
+            };
+            if (args.MenuType == ContextMenuType.Link)
+                args.LinkUrl = val;
+            else if (args.MenuType == ContextMenuType.Image)
+                args.ImageUrl = val;
+            else if (args.MenuType == ContextMenuType.Selection)
             {
-                var openItem = new MenuFlyoutItem { Text = "在新标签打开图片" };
-                openItem.Click += (s, a) => _ = tabManager.CreateTabAsync(engine, imageUrl, false, true);
-                menu.Items.Add(openItem);
-
-                var copyItem = new MenuFlyoutItem { Text = "复制图片地址" };
-                copyItem.Click += (s, a) => CopyText(imageUrl);
-                menu.Items.Add(copyItem);
+                args.SelectionText = val;
+                args.HasSelection = !string.IsNullOrEmpty(val);
             }
-            else if (type == ContextMenuType.Selection && !string.IsNullOrEmpty(selection))
+
+            // 新 marker 追加 editable|hasSelection；旧页面脚本没有这两段时按默认值处理。
+            if (parts.Length >= 6)
             {
-                var copyItem = new MenuFlyoutItem { Text = "复制" };
-                copyItem.Click += (s, a) => CopyText(selection);
-                menu.Items.Add(copyItem);
+                args.IsEditable = parts[4] == "1";
+                if (parts[5] == "1") args.HasSelection = true;
             }
 
-            if (menu.Items.Count > 0)
-                menu.ShowAt(this, pt);
+            OnTabContextMenuRequested(args);
         }
 
         private static void CopyText(string text)
@@ -2025,6 +2055,19 @@ namespace EdgeRebuild.Metro
                 Clipboard.SetContent(dp);
             }
             catch { }
+        }
+
+        // 网页右键菜单固定使用 Metro 深色色板，与主窗口皮肤隔离。
+        private static void ApplyMetroMenuTheme(MenuFlyout flyout)
+        {
+            var style = new Style(typeof(MenuFlyoutPresenter));
+            style.Setters.Add(new Setter(FrameworkElement.RequestedThemeProperty, ElementTheme.Dark));
+            style.Setters.Add(new Setter(MenuFlyoutPresenter.BackgroundProperty, MetroColorPalette.PanelBrush));
+            style.Setters.Add(new Setter(MenuFlyoutPresenter.ForegroundProperty, MetroColorPalette.ForegroundBrush));
+            style.Setters.Add(new Setter(MenuFlyoutPresenter.BorderBrushProperty, MetroColorPalette.BorderBrush));
+            style.Setters.Add(new Setter(MenuFlyoutPresenter.BorderThicknessProperty, new Thickness(1)));
+            style.Setters.Add(new Setter(MenuFlyoutPresenter.CornerRadiusProperty, new CornerRadius(0)));
+            flyout.MenuFlyoutPresenterStyle = style;
         }
 
         // ---- 缩略图网格（淡入动画） ----

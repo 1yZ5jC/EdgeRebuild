@@ -258,6 +258,11 @@
       切换引擎时重建当前标签（保留固定状态），并更新本窗口后续新标签默认。
       新增 WebView2 Runtime 探测：未安装时自动回退 EdgeHTML，App 弹一次带下载入口的提示；
       覆盖 Metro 启动、主窗口引擎切换与标签初始化路径。
+- [x] R6-13 Metro 网页右键菜单按上下文区分（2026-12-01，用户实测通过）：
+      空白处右键仍唤出命令栏；输入框、选区、链接、图片改用与主窗口一致的完整网页菜单，
+      补齐复制、粘贴、全选、搜索选中内容、标记高亮、打印、查看源代码等常用操作。
+      WebView2 与 EdgeHTML 均回传 `IsEditable`/`HasSelection`，粘贴优先 `insertText`，
+      input/textarea 用选区替换兜底；菜单固定 Metro 深色色板。
 
 ## P0 — 高价值低成本
 - [x] P0-4 多主窗口会话覆盖隐患：`SessionTabs` 单快照表，两个主窗口互踩（D1 同款）。方案：副窗口 `ParticipatesInSession=false`

@@ -15,23 +15,27 @@ namespace EdgeRebuild.Core
         private readonly TabManager _tabManager;
         private readonly EngineType _defaultEngine;
         private readonly Func<EngineType> _getCurrentEngine;
-        private readonly Func<Task> _onPrintRequested;
-        private readonly Func<Task> _onViewSourceRequested;
+        private readonly Func<Task>? _onPrintRequested;
+        private readonly Func<Task>? _onViewSourceRequested;
         private readonly Action<TabViewItem>? _onTogglePin;
         private readonly Func<Task>? _onWebCapture;
         private readonly Func<Task>? _onShareRequested;
         private readonly Action<TabViewItem>? _onSweepTab;
+        private readonly Action<MenuFlyout>? _applyTheme;
+        private readonly Func<EngineType>? _getDefaultEngine;
 
         public TabContextMenuManager(
             TabManager tabManager,
             EngineType defaultEngine,
             Func<EngineType> getCurrentEngine,
-            Func<Task> onPrintRequested,
-            Func<Task> onViewSourceRequested,
+            Func<Task>? onPrintRequested,
+            Func<Task>? onViewSourceRequested,
             Action<TabViewItem>? onTogglePin = null,
             Func<Task>? onWebCapture = null,
             Func<Task>? onShareRequested = null,
-            Action<TabViewItem>? onSweepTab = null)
+            Action<TabViewItem>? onSweepTab = null,
+            Action<MenuFlyout>? applyTheme = null,
+            Func<EngineType>? getDefaultEngine = null)
         {
             _tabManager = tabManager;
             _defaultEngine = defaultEngine;
@@ -42,7 +46,11 @@ namespace EdgeRebuild.Core
             _onWebCapture = onWebCapture;
             _onShareRequested = onShareRequested;
             _onSweepTab = onSweepTab;
+            _applyTheme = applyTheme;
+            _getDefaultEngine = getDefaultEngine;
         }
+
+        private EngineType GetDefaultEngine() => _getDefaultEngine?.Invoke() ?? _defaultEngine;
 
         // 搜索项文案带当前引擎名；引擎名异步读取，菜单弹出后原地更新
         private static async Task LoadSearchItemLabelAsync(MenuFlyoutItem item)
@@ -64,7 +72,7 @@ namespace EdgeRebuild.Core
 
             // ---- 新建标签页 ----
             var newTabItem = new MenuFlyoutItem { Text = "新建标签页" };
-            newTabItem.Click += async (_, _) => await _tabManager.CreateTabAsync(_defaultEngine, "about:blank");
+            newTabItem.Click += async (_, _) => await _tabManager.CreateTabAsync(GetDefaultEngine(), "about:blank");
             menu.Items.Add(newTabItem);
 
             // ---- 重新加载 ----
@@ -147,10 +155,8 @@ namespace EdgeRebuild.Core
             menu.ShowAt(tabBorder, new Point(0, tabBorder.ActualHeight));
         }
 
-        public void ShowWebContextMenu(TabContextMenuEventArgs args)
+        public void ShowWebContextMenu(TabContextMenuEventArgs args, FrameworkElement? showTarget = null)
         {
-            var tab = _tabManager.CurrentTab;
-
             var flyout = new MenuFlyout();
             ApplyThemeToFlyout(flyout);
 
@@ -214,7 +220,7 @@ namespace EdgeRebuild.Core
                     string engineName = "Google";
                     try { engineName = await Services.SettingsManager.GetAsync("SearchEngine") ?? "Google"; } catch { }
                     await _tabManager.CreateTabAsync(
-                        _defaultEngine,
+                        GetDefaultEngine(),
                         Services.UrlInputResolver.BuildSearchUrl(searchText, engineName));
                 };
                 _ = LoadSearchItemLabelAsync(searchItem);
@@ -224,7 +230,11 @@ namespace EdgeRebuild.Core
             // ---- 粘贴 ----
             var pasteItem = new MenuFlyoutItem { Text = "粘贴", IsEnabled = args.IsEditable };
             pasteItem.Click += async (_, _) =>
-                await new ContentDialog { Title = "粘贴", Content = "请使用键盘快捷键 Ctrl+V 进行粘贴。", CloseButtonText = "确定" }.ShowAsync();
+            {
+                if (await TryPasteClipboardTextAsync(_tabManager.CurrentTab))
+                    return;
+                NotificationService.ShowToast("粘贴", "请按 Ctrl+V 粘贴");
+            };
             flyout.Items.Add(pasteItem);
 
             // ---- 全选 ----
@@ -340,15 +350,23 @@ namespace EdgeRebuild.Core
             addToColSubMenu.Items.Add(newGroupItem);
             flyout.Items.Add(addToColSubMenu);
 
-            // ---- 网页捕获（截图批注） ----
-            var captureItem = new MenuFlyoutItem { Text = "网页捕获" };
-            captureItem.Click += async (_, _) => { if (_onWebCapture != null) await _onWebCapture(); };
-            flyout.Items.Add(captureItem);
+            // ---- 网页捕获（截图批注；Metro 未提供时隐藏） ----
+            var webCapture = _onWebCapture;
+            if (webCapture != null)
+            {
+                var captureItem = new MenuFlyoutItem { Text = "网页捕获" };
+                captureItem.Click += async (_, _) => await webCapture();
+                flyout.Items.Add(captureItem);
+            }
 
             // ---- 系统分享（Metro IE / 旧版 Edge 的分享入口） ----
-            var shareItem = new MenuFlyoutItem { Text = "分享页面" };
-            shareItem.Click += async (_, _) => { if (_onShareRequested != null) await _onShareRequested(); };
-            flyout.Items.Add(shareItem);
+            var shareRequested = _onShareRequested;
+            if (shareRequested != null)
+            {
+                var shareItem = new MenuFlyoutItem { Text = "分享页面" };
+                shareItem.Click += async (_, _) => await shareRequested();
+                flyout.Items.Add(shareItem);
+            }
 
             flyout.Items.Add(new MenuFlyoutSeparator());
 
@@ -367,66 +385,80 @@ namespace EdgeRebuild.Core
             refreshItem.Click += (_, _) => _tabManager.CurrentTab?.RefreshAsync();
             flyout.Items.Add(refreshItem);
 
-            flyout.Items.Add(new MenuFlyoutSeparator());
-
             // ---- 链接相关 ----
-            if (args.MenuType == ContextMenuType.Link && !string.IsNullOrEmpty(args.LinkUrl))
+            bool hasLink = args.MenuType == ContextMenuType.Link && !string.IsNullOrEmpty(args.LinkUrl);
+            bool hasImage = args.MenuType == ContextMenuType.Image && !string.IsNullOrEmpty(args.ImageUrl);
+            if (hasLink || hasImage)
             {
-                var openInNewTabItem = new MenuFlyoutItem { Text = "在新标签页中打开" };
-                openInNewTabItem.Click += async (_, _) =>
-                    await _tabManager.CreateTabAsync(_tabManager.CurrentTab?.Engine ?? _defaultEngine, args.LinkUrl);
-                flyout.Items.Add(openInNewTabItem);
+                flyout.Items.Add(new MenuFlyoutSeparator());
 
-                var copyLinkItem = new MenuFlyoutItem { Text = "复制链接" };
-                copyLinkItem.Click += (_, _) =>
+                if (hasLink)
                 {
-                    var dp = new Windows.ApplicationModel.DataTransfer.DataPackage();
-                    dp.SetText(args.LinkUrl);
-                    Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dp);
-                };
-                flyout.Items.Add(copyLinkItem);
-            }
+                    var openInNewTabItem = new MenuFlyoutItem { Text = "在新标签页中打开" };
+                    openInNewTabItem.Click += async (_, _) =>
+                        await _tabManager.CreateTabAsync(_tabManager.CurrentTab?.Engine ?? GetDefaultEngine(), args.LinkUrl);
+                    flyout.Items.Add(openInNewTabItem);
 
-            // ---- 图片相关 ----
-            if (args.MenuType == ContextMenuType.Image && !string.IsNullOrEmpty(args.ImageUrl))
-            {
-                var copyImageUrlItem = new MenuFlyoutItem { Text = "复制图片地址" };
-                copyImageUrlItem.Click += (_, _) =>
+                    var copyLinkItem = new MenuFlyoutItem { Text = "复制链接" };
+                    copyLinkItem.Click += (_, _) =>
+                    {
+                        var dp = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                        dp.SetText(args.LinkUrl);
+                        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dp);
+                    };
+                    flyout.Items.Add(copyLinkItem);
+                }
+
+                if (hasImage)
                 {
-                    var dp = new Windows.ApplicationModel.DataTransfer.DataPackage();
-                    dp.SetText(args.ImageUrl);
-                    Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dp);
-                };
-                flyout.Items.Add(copyImageUrlItem);
+                    var openImageItem = new MenuFlyoutItem { Text = "在新标签页中打开图片" };
+                    openImageItem.Click += async (_, _) =>
+                        await _tabManager.CreateTabAsync(_tabManager.CurrentTab?.Engine ?? GetDefaultEngine(), args.ImageUrl);
+                    flyout.Items.Add(openImageItem);
+
+                    var copyImageUrlItem = new MenuFlyoutItem { Text = "复制图片地址" };
+                    copyImageUrlItem.Click += (_, _) =>
+                    {
+                        var dp = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                        dp.SetText(args.ImageUrl);
+                        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dp);
+                    };
+                    flyout.Items.Add(copyImageUrlItem);
+                }
             }
 
-            flyout.Items.Add(new MenuFlyoutSeparator());
-
-            // ---- 打印 ----
-            // ---- 打印（EdgeHTML 无打印 API，仅 WebView2 提供） ----
-            if (_tabManager.CurrentTab is WebView2Tab)
+            // ---- 打印 / 查看源代码（回调未提供时隐藏，避免死菜单项） ----
+            var printRequested = _onPrintRequested;
+            var viewSourceRequested = _onViewSourceRequested;
+            if (printRequested != null || viewSourceRequested != null)
             {
-                var printItem = new MenuFlyoutItem { Text = "打印" };
-                printItem.Click += async (_, _) => { if (_onPrintRequested != null) await _onPrintRequested(); };
-                flyout.Items.Add(printItem);
+                flyout.Items.Add(new MenuFlyoutSeparator());
+
+                if (printRequested != null)
+                {
+                    var printItem = new MenuFlyoutItem { Text = "打印" };
+                    printItem.Click += async (_, _) => await printRequested();
+                    flyout.Items.Add(printItem);
+                }
+
+                if (viewSourceRequested != null)
+                {
+                    var sourceItem = new MenuFlyoutItem { Text = "查看页面源代码" };
+                    sourceItem.Click += async (_, _) => await viewSourceRequested();
+                    flyout.Items.Add(sourceItem);
+                }
             }
-
-            // ---- 查看源代码 ----
-            var sourceItem = new MenuFlyoutItem { Text = "查看页面源代码" };
-            sourceItem.Click += async (_, _) => { if (_onViewSourceRequested != null) await _onViewSourceRequested(); };
-            flyout.Items.Add(sourceItem);
-
-            flyout.Items.Add(new MenuFlyoutSeparator());
 
             // ---- 开发者工具 ----
             if (_tabManager.CurrentTab is WebView2Tab wv2Tab && wv2Tab.CoreWebView2 != null)
             {
+                flyout.Items.Add(new MenuFlyoutSeparator());
                 var inspectItem = new MenuFlyoutItem { Text = "检查元素 (F12)" };
                 inspectItem.Click += (_, _) => wv2Tab.CoreWebView2.OpenDevToolsWindow();
                 flyout.Items.Add(inspectItem);
             }
 
-            var targetElement = _tabManager.CurrentTab?.ViewElement;
+            var targetElement = showTarget ?? _tabManager.CurrentTab?.ViewElement;
             if (targetElement != null)
                 flyout.ShowAt(targetElement, new Point(
                     Math.Max(0, Math.Min(args.Location.X, targetElement.ActualWidth)),
@@ -438,6 +470,76 @@ namespace EdgeRebuild.Core
         {
             foreach (var item in _tabManager.Tabs.Where(t => t != keepItem).ToList())
                 _ = _tabManager.CloseTabAsync(item);
+        }
+
+        /// <summary>
+        /// 把文本转成 JavaScript 双引号字符串字面量（含引号、反斜杠、换行与控制字符）。
+        /// </summary>
+        private static string ToJsStringLiteral(string value)
+        {
+            var sb = new System.Text.StringBuilder(value.Length + 2);
+            sb.Append('"');
+            foreach (char c in value)
+            {
+                switch (c)
+                {
+                    case '\\': sb.Append("\\\\"); break;
+                    case '"': sb.Append("\\\""); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    case '\b': sb.Append("\\b"); break;
+                    case '\f': sb.Append("\\f"); break;
+                    default:
+                        if (c < 0x20 || c == '\u2028' || c == '\u2029')
+                            sb.Append("\\u").Append(((int)c).ToString("x4"));
+                        else
+                            sb.Append(c);
+                        break;
+                }
+            }
+            sb.Append('"');
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 把剪贴板文本插入当前焦点/右键目标的可编辑元素。
+        /// 浏览器不允许宿主直接调用原生粘贴，这里用 insertText 或 input/textarea
+        /// 的选区替换兜底；失败时由调用方提示 Ctrl+V。
+        /// </summary>
+        private static async Task<bool> TryPasteClipboardTextAsync(IBrowserTab? tab)
+        {
+            if (tab == null) return false;
+            try
+            {
+                var content = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+                if (!content.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text)) return false;
+                string text = await content.GetTextAsync();
+                if (string.IsNullOrEmpty(text)) return false;
+
+                // 手工转义成可直接嵌入脚本的字符串字面量（避免 JsonSerializer
+                // 的 IL2026/IL3050 裁剪警告）。
+                string literal = ToJsStringLiteral(text);
+                string script =
+                    "(function(){"
+                    + "var el=window.__edgCtxTarget||document.activeElement;"
+                    + "if(!el)return false;"
+                    + "try{el.focus();}catch(e){}"
+                    + "try{if(document.execCommand&&document.execCommand('insertText',false," + literal + "))return true;}catch(e){}"
+                    + "var t=(el.tagName||'').toUpperCase();"
+                    + "if(t==='INPUT'||t==='TEXTAREA'){try{"
+                    + "var s=el.selectionStart,e=el.selectionEnd;"
+                    + "if(typeof s!=='number'){s=el.value.length;e=s;}"
+                    + "el.value=el.value.slice(0,s)+" + literal + "+el.value.slice(e);"
+                    + "el.selectionStart=el.selectionEnd=s+" + text.Length + ";"
+                    + "el.dispatchEvent(new Event('input',{bubbles:true}));"
+                    + "return true;}catch(e){}}"
+                    + "return false;})()";
+                string result = await tab.ExecuteScriptAsync(script);
+                return result != null
+                    && result.Trim('"').Equals("true", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
         }
 
         /// <summary>
@@ -473,6 +575,12 @@ namespace EdgeRebuild.Core
 
         private void ApplyThemeToFlyout(MenuFlyout flyout)
         {
+            if (_applyTheme != null)
+            {
+                _applyTheme(flyout);
+                return;
+            }
+
             var style = new Style(typeof(MenuFlyoutPresenter));
             bool isDark = ThemeManager.IsDarkTheme;
             var acrylic = new AcrylicBrush

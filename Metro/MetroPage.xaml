@@ -11,7 +11,7 @@
          标题使用系统标题栏（黑色），不再在页面内自绘标题条。
          其余功能（新建标签/标签视图/更多）收进底部命令栏（Windows 8.1 AppBar 形态：
          平时隐藏，右键或命令唤出，图标+文字平铺）；刷新/全屏/设置归地址栏“…”菜单。
-         网页空白处右键 = 唤出命令栏；链接/图片/选区右键 = 就近小菜单（MetroPage 代码隐藏）。
+         网页空白处右键 = 唤出命令栏；链接/图片/选区/输入框右键 = 完整网页菜单（MetroPage 代码隐藏）。
          底部组合条支持滚动感知自动隐藏（IE11 Modern 行为，WebView2 滚动桥回报）。 -->
     <Grid RightTapped="Root_RightTapped" PointerPressed="Root_PointerPressed"
           PointerMoved="Root_PointerMoved" PointerReleased="Root_PointerReleased"

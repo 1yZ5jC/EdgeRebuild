@@ -440,6 +440,20 @@ IE10 与 IE11 的标签入口形态不同：IE10 更接近顶部缩略图/AppBar
 - **风险**：低。探测只读系统运行时，不初始化 WebView2；安装运行时后下次新建 WebView2
   标签会自动恢复。
 
+#### C8. Metro 网页右键菜单（已实现，用户实测通过）
+
+- **已落地（2026-12-01，用户实测通过）**：空白处右键仍唤出命令栏；输入框、选区、链接、图片改为复用
+  主窗口的 `TabContextMenuManager.ShowWebContextMenu`，补齐复制、粘贴、全选、搜索选中
+  内容、标记高亮、稍后读、集锦、打印、查看页面源代码、前进后退等操作，并固定 Metro 深色
+  色板（不再依赖主窗口皮肤）。
+- **双引擎目标识别**：WebView2 使用 `ContextMenuTarget.IsEditable/HasSelection`；EdgeHTML
+  右键 marker 追加 `editable|hasSelection` 两段。粘贴优先 `insertText`，input/textarea
+  用选区替换兜底，失败时提示 Ctrl+V。
+- **约束**：空白处仍保留 Metro IE 的 AppBar 语义；“网页捕获”等仅主窗口提供的能力在 Metro
+  菜单中隐藏，不显示死菜单项。
+- **风险**：中。粘贴依赖页面可编辑元素与脚本执行权限；跨域 iframe 内的输入框可能回退为
+  快捷键提示。
+
 ---
 
 ## 6. 应保留的改进（不要为了像原版而回退）

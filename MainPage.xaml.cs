@@ -1049,6 +1049,13 @@ namespace EdgeRebuild
                     args.SelectionText = val;
                     args.HasSelection = !string.IsNullOrEmpty(val);
                 }
+
+                // 新 marker 追加 editable|hasSelection；旧页面脚本没有这两段时按默认值处理。
+                if (parts.Length >= 6)
+                {
+                    args.IsEditable = parts[4] == "1";
+                    if (parts[5] == "1") args.HasSelection = true;
+                }
                 _contextMenuManager?.ShowWebContextMenu(args);
             }
             catch { }

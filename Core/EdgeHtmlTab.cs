@@ -86,7 +86,7 @@ namespace EdgeRebuild.Core
         /// 页面右键桥（EdgeHTML 版）：UWP WebView 无控件级右键菜单事件，
         /// 且外部站点的 window.external.notify 受白名单限制，故沿用 marker 方案——
         /// 页面监听 contextmenu 阻止默认菜单，把位置/类型写入 window.__edgCtxMarker
-        /// （纯文本管道分隔：kind|x|y|encodeURIComponent(值)，与 TTS marker 同机制），
+        /// （纯文本管道分隔：kind|x|y|encodeURIComponent(值)|editable|hasSelection，与 TTS marker 同机制），
         /// 宿主定时轮询后弹出自定义菜单（与 WebView2 菜单一致）。
         /// </summary>
         private const string CtxBridgeJs =
@@ -96,10 +96,14 @@ namespace EdgeRebuild.Core
             + " var img = el.closest ? el.closest('img') : null;"
             + " var a = el.closest ? el.closest('a[href]') : null;"
             + " var kind = 'page', val = '';"
+            + " var sel = (window.getSelection && window.getSelection().toString()) || '';"
+            + " var tag = el && el.tagName ? el.tagName.toUpperCase() : '';"
+            + " var editable = !!(el && (el.isContentEditable || tag === 'INPUT' || tag === 'TEXTAREA'));"
             + " if (img) { kind = 'image'; val = img.currentSrc || img.src || ''; }"
             + " else if (a) { kind = 'link'; val = a.href || ''; }"
-            + " else if (window.getSelection && window.getSelection().toString()) { kind = 'selection'; val = window.getSelection().toString(); }"
-            + " window.__edgCtxMarker = kind + '|' + Math.round(e.clientX) + '|' + Math.round(e.clientY) + '|' + encodeURIComponent(val);"
+            + " else if (sel) { kind = 'selection'; val = sel; }"
+            + " window.__edgCtxTarget = el;"
+            + " window.__edgCtxMarker = kind + '|' + Math.round(e.clientX) + '|' + Math.round(e.clientY) + '|' + encodeURIComponent(val) + '|' + (editable ? '1' : '0') + '|' + (sel ? '1' : '0');"
             + " e.preventDefault();"
             + " }, true); })();";
 
@@ -110,7 +114,7 @@ namespace EdgeRebuild.Core
 
         /// <summary>
         /// 读取并清空页面右键 marker（由 MainPage 定时轮询，仅对当前活动 EdgeHTML 标签）。
-        /// 返回 "kind|x|y|encodeURIComponent(值)" 纯文本。
+        /// 返回 "kind|x|y|encodeURIComponent(值)|editable|hasSelection" 纯文本。
         /// </summary>
         public async Task<string> PollContextMenuAsync()
         {

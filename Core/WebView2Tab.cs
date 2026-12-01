@@ -83,6 +83,7 @@ namespace EdgeRebuild.Core
             + " if (c && !s && k===76) { send('cl'); e.preventDefault(); return; }"
             + " if (!c && !s && k===122) { send('f11'); e.preventDefault(); return; }"
             + " }, false);"
+            + " window.addEventListener('contextmenu', function(e){ window.__edgCtxTarget = e.target; }, true);"
             + PageGestureBridge.BuildSwipeScript("send")
             + " })();";
 
@@ -804,9 +805,24 @@ namespace EdgeRebuild.Core
                     // 已知 WebView2 问题：ContextMenuTarget 的属性（Kind/LinkUri/
                     // SelectionText 等）在页面导航/目标失效时会抛
                     // InvalidOperationException (0x8000000E)，整体防护，失败降级为普通菜单
-                    if (target.Kind == CoreWebView2ContextMenuTargetKind.Image) { args.MenuType = ContextMenuType.Image; args.ImageUrl = target.SourceUri; }
-                    else if (!string.IsNullOrEmpty(target.LinkUri)) { args.MenuType = ContextMenuType.Link; args.LinkUrl = target.LinkUri; }
-                    args.HasSelection = target.HasSelection;
+                    bool hasSelection = target.HasSelection;
+                    if (target.Kind == CoreWebView2ContextMenuTargetKind.Image)
+                    {
+                        args.MenuType = ContextMenuType.Image;
+                        args.ImageUrl = target.SourceUri;
+                    }
+                    else if (!string.IsNullOrEmpty(target.LinkUri))
+                    {
+                        args.MenuType = ContextMenuType.Link;
+                        args.LinkUrl = target.LinkUri;
+                    }
+                    else if (hasSelection)
+                    {
+                        // 选中文本右键：主窗口/Metro 的“搜索选中内容”“标记高亮”
+                        // 依赖 Selection 类型；WebView2 的 Kind 可能是 SelectedText。
+                        args.MenuType = ContextMenuType.Selection;
+                    }
+                    args.HasSelection = hasSelection;
                     try { args.SelectionText = target.SelectionText ?? ""; } catch { args.SelectionText = ""; }
                     args.IsEditable = target.IsEditable;
                 }
