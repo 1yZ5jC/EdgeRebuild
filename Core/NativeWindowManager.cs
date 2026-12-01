@@ -79,6 +79,10 @@ namespace EdgeRebuild.Core
         public static async Task<bool> OpenMetroWindowAsync(EngineType engine, string url)
             => await OpenCoreAsync(engine, url, typeof(MetroPage), true, false);
 
+        /// <summary>打开新的 Metro InPrivate 窗口（不写历史、不参与会话恢复）。</summary>
+        public static async Task<bool> OpenMetroInPrivateWindowAsync(EngineType engine, string url)
+            => await OpenCoreAsync(engine, url, typeof(MetroPage), true, true);
+
         /// <summary>多窗口 Demo：开一个新的 DemoPage 独立窗口（不写会话）。</summary>
         public static async Task<bool> OpenDemoWindowAsync()
             => await OpenCoreAsync(EngineType.EdgeHtml, "", typeof(DemoPage), false, false);

@@ -74,6 +74,16 @@ namespace EdgeRebuild.Metro
             _ = LoadSettingsAsync();
         }
 
+        /// <summary>由宿主同步 InPrivate 状态；不触发 InPrivateToggled，避免回环。</summary>
+        public void SetInPrivateState(bool on)
+        {
+            bool wasLoading = _loading;
+            _loading = true;
+            InPrivateToggle.IsChecked = on;
+            InPrivateToggle.Content = on ? "开" : "关";
+            _loading = wasLoading;
+        }
+
         public void UpdateZoomPercent(int percent)
         {
             ZoomPercentText.Text = percent.ToString(CultureInfo.InvariantCulture) + "%";

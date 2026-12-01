@@ -3600,6 +3600,14 @@ namespace EdgeRebuild
         // ---- 引擎切换 ----
         private async void ToolbarControl_EngineSwitched(EngineType newEngine)
         {
+            if (newEngine == EngineType.WebView2 && !WebView2Runtime.IsAvailable)
+            {
+                WebView2Runtime.NotifyMissing();
+                toolbarControl.SetEngine(EngineType.EdgeHtml);
+                NotificationService.ShowToast("无法切换引擎", "WebView2 运行时未安装");
+                return;
+            }
+
             try
             {
                 if (_tabManager.CurrentTab == null || _tabManager.CurrentTab.Engine == newEngine) return;

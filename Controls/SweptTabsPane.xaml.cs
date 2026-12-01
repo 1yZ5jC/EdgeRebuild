@@ -26,6 +26,7 @@ namespace EdgeRebuild.Controls
         public event Action? SweepOtherRequested;
 
         private TabManager? _tabManager;
+        private SkinManager.SkinColors? _colorsOverride;
         private List<SweptTabGroup> _groups = new List<SweptTabGroup>();
         private readonly Dictionary<int, byte[]> _thumbnails = new Dictionary<int, byte[]>();
         private bool _refreshing;
@@ -107,11 +108,21 @@ namespace EdgeRebuild.Controls
             CloseBtn.Focus(FocusState.Programmatic);
         }
 
-        public void ApplyTheme()
-        {
-            var colors = ThemeManager.Colors;
-            if (colors == null) return;
+        public void ApplyTheme() => ApplyColors(ThemeManager.Colors);
 
+        /// <summary>
+        /// 供 Metro 等固定色板宿主复用：不读 ThemeManager，直接使用传入色板。
+        /// </summary>
+        public void ApplyColors(SkinManager.SkinColors colors)
+        {
+            if (colors == null) return;
+            _colorsOverride = colors;
+            ApplyColorsCore(colors);
+        }
+
+        private void ApplyColorsCore(SkinManager.SkinColors colors)
+        {
+            Background = colors.ToolbarBackground;
             RootGrid.Background = colors.ToolbarBackground;
             HeaderBorder.BorderBrush = colors.SeparatorBrush;
             HeaderIcon.Foreground = colors.AccentBrush;
@@ -152,7 +163,7 @@ namespace EdgeRebuild.Controls
             GroupsScroll.Visibility = Visibility.Visible;
             EmptyState.Visibility = Visibility.Collapsed;
 
-            var colors = ThemeManager.Colors;
+            var colors = _colorsOverride ?? ThemeManager.Colors;
             var buckets = _groups
                 .GroupBy(g => SweptTabTime.GetBucket(g.CreatedAt, DateTime.Now))
                 .OrderBy(g => g.Key);

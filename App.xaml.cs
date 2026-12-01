@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Foundation.Metadata;
+using Windows.System;
+using Windows.UI.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
@@ -17,10 +19,12 @@ namespace EdgeRebuild
         // 用目标 + 时间窗去重，避免同一个跳转项被执行两次。
         private static string? _lastJumpListTarget;
         private static long _lastJumpListTicks;
+        private static bool _webView2MissingDialogOpen;
         public App()
         {
             this.InitializeComponent();
             this.Suspending += OnSuspending;
+            WebView2Runtime.Missing += OnWebView2RuntimeMissing;
 
             this.UnhandledException += (s, e) =>
             {
@@ -208,6 +212,47 @@ namespace EdgeRebuild
                 if (!suppressMainActivation)
                     Window.Current.Activate();
                 Services.Diagnostics.Log($"[启动计时] 激活完成={startupSw.ElapsedMilliseconds}ms");
+            }
+        }
+
+        /// <summary>
+        /// WebView2 运行时缺失：弹一次带下载入口的提示。
+        /// 使用 MessageDialog 而不是 ContentDialog，避免窗口尚未 Activate 时没有 XamlRoot。
+        /// </summary>
+        private static async void OnWebView2RuntimeMissing()
+        {
+            if (_webView2MissingDialogOpen) return;
+            _webView2MissingDialogOpen = true;
+            try
+            {
+                var dialog = new MessageDialog(
+                    "未检测到 Microsoft Edge WebView2 Runtime。\n" +
+                    "WebView2 标签将自动回退到 EdgeHTML；安装 Evergreen Runtime 后可恢复现代渲染。",
+                    "缺少 WebView2 运行时");
+                var download = new UICommand(
+                    "下载 WebView2 Runtime", null, "download");
+                dialog.Commands.Add(download);
+                dialog.Commands.Add(new UICommand("关闭", null, "close"));
+                dialog.DefaultCommandIndex = 0;
+                dialog.CancelCommandIndex = 1;
+
+                var result = await dialog.ShowAsync();
+                if (Equals(result.Id, "download"))
+                {
+                    await Launcher.LaunchUriAsync(
+                        new Uri("https://developer.microsoft.com/microsoft-edge/webview2/"));
+                }
+            }
+            catch (Exception ex)
+            {
+                Services.Diagnostics.Log($"[WebView2] 缺失提示显示失败: {ex.Message}");
+                Services.NotificationService.ShowToast(
+                    "缺少 WebView2 运行时",
+                    "请安装 Microsoft Edge WebView2 Runtime 后重试");
+            }
+            finally
+            {
+                _webView2MissingDialogOpen = false;
             }
         }
 

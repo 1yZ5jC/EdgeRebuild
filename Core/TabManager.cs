@@ -147,6 +147,14 @@ namespace EdgeRebuild.Core
                 engine = EngineType.WebView2;
             }
 
+            // 未安装 WebView2 Evergreen Runtime 时自动回退 EdgeHTML，
+            // 并通知 App 显示安装提示；否则 WebView2 标签会停在空白页且没有任何说明。
+            if (engine == EngineType.WebView2 && !WebView2Runtime.IsAvailable)
+            {
+                engine = EngineType.EdgeHtml;
+                WebView2Runtime.NotifyMissing();
+            }
+
             IBrowserTab tab = engine == EngineType.WebView2 ? new WebView2Tab() : new EdgeHtmlTab();
             if (isMetroHome) tab.SetMetroHome();
             if (IsInPrivateWindow) tab.SetInPrivate();

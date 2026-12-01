@@ -71,6 +71,9 @@ namespace EdgeRebuild.Core
         public static Task<bool> OpenMetroWindowAsync(EngineType engine, string url)
             => NativeWindowManager.OpenMetroWindowAsync(engine, url);
 
+        public static Task<bool> OpenMetroInPrivateWindowAsync(EngineType engine, string url)
+            => NativeWindowManager.OpenMetroInPrivateWindowAsync(engine, url);
+
         /// <summary>多窗口 Demo：开一个新的 DemoPage 独立窗口。</summary>
         public static Task<bool> OpenDemoWindowAsync()
             => NativeWindowManager.OpenDemoWindowAsync();

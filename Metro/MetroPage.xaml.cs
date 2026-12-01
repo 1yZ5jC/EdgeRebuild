@@ -1,4 +1,5 @@
-﻿using EdgeRebuild.Core;
+﻿using EdgeRebuild.Controls;
+using EdgeRebuild.Core;
 using EdgeRebuild.Services;
 using Microsoft.Web.WebView2.Core;
 using System;
@@ -30,6 +31,7 @@ namespace EdgeRebuild.Metro
         private object? _appWindow;   // AppWindow（18362+）；object 避免 17763 类型解析失败
         private TabManager _tabManager = null!;
         private int _sessionSlot;
+        private bool _webView2MissingNoticePending;
         private bool _gridOpen;
         private bool _commandBarOpen;
         private bool _settingsOpen;
@@ -37,6 +39,9 @@ namespace EdgeRebuild.Metro
         private bool _tabsPanelOpen;
         private Flyout? _tabsPanelFlyout;
         private MetroTabsPanelControl? _tabsPanel;
+        private bool _sweptPaneOpen;
+        private Flyout? _sweptPaneFlyout;
+        private SweptTabsPane? _sweptPane;
         private bool _isFullscreen;
         private bool _isReadingAloud;
         private double _zoomFactor = 1.0;
@@ -99,6 +104,7 @@ namespace EdgeRebuild.Metro
             ContentPanel.PointerWheelChanged += OnContentPointerWheelChanged;
             SettingsManager.SettingChanged += OnSettingChanged;
             CreateTabsPanel();
+            CreateSweptPane();
 
             // AppWindow（同线程）没有 Activated 事件：焦点变化时上报槽位，
             // 让跳转菜单等全局激活能路由到最近使用的 Metro 窗口。
@@ -128,6 +134,13 @@ namespace EdgeRebuild.Metro
                     {
                         Rect = new Rect(0, 0, e2.NewSize.Width, e2.NewSize.Height)
                     };
+                // 启动时已回退 EdgeHTML；等窗口可见后再弹 WebView2 安装提示，
+                // 避免在 OnNavigatedTo/Activate 之前弹 MessageDialog。
+                if (_webView2MissingNoticePending)
+                {
+                    _webView2MissingNoticePending = false;
+                    WebView2Runtime.NotifyMissing();
+                }
             };
         }
 
@@ -146,6 +159,17 @@ namespace EdgeRebuild.Metro
             _tabsPanel.DismissRequested += TabsPanel_DismissRequested;
             _tabsPanel.TabContextMenuRequested += TabsPanel_TabContextMenuRequested;
 
+            _tabsPanelFlyout = new Flyout
+            {
+                Placement = FlyoutPlacementMode.Top,
+                FlyoutPresenterStyle = CreatePanelFlyoutStyle(),
+                Content = _tabsPanel
+            };
+            _tabsPanelFlyout.Closed += (s, e) => _tabsPanelOpen = false;
+        }
+
+        private static Style CreatePanelFlyoutStyle()
+        {
             var style = new Style(typeof(FlyoutPresenter));
             style.Setters.Add(new Setter(FlyoutPresenter.PaddingProperty, new Thickness(0)));
             style.Setters.Add(new Setter(FlyoutPresenter.CornerRadiusProperty, new CornerRadius(0)));
@@ -156,14 +180,27 @@ namespace EdgeRebuild.Metro
             style.Setters.Add(new Setter(FlyoutPresenter.BorderThicknessProperty, new Thickness(1)));
             style.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, 10000d));
             style.Setters.Add(new Setter(FrameworkElement.MaxHeightProperty, 10000d));
+            return style;
+        }
 
-            _tabsPanelFlyout = new Flyout
+        /// <summary>
+        /// Tab Sweep 抽屉：复用主窗口的 SweptTabsPane，仅替换为 Metro 色板；
+        /// 用 Flyout 承载以覆盖 EdgeHTML WebView，并保留底部标签条/地址栏。
+        /// </summary>
+        private void CreateSweptPane()
+        {
+            _sweptPane = new SweptTabsPane { Width = 640, Height = 430 };
+            _sweptPane.CloseRequested += CloseSweptPane;
+            _sweptPane.SweepOtherRequested += () => _ = SweepOtherTabsAsync();
+            _sweptPane.ApplyColors(MetroColorPalette.GetSkinColors());
+
+            _sweptPaneFlyout = new Flyout
             {
                 Placement = FlyoutPlacementMode.Top,
-                FlyoutPresenterStyle = style,
-                Content = _tabsPanel
+                FlyoutPresenterStyle = CreatePanelFlyoutStyle(),
+                Content = _sweptPane
             };
-            _tabsPanelFlyout.Closed += (s, e) => _tabsPanelOpen = false;
+            _sweptPaneFlyout.Closed += (s, e) => _sweptPaneOpen = false;
         }
 
         /// <summary>
@@ -181,8 +218,7 @@ namespace EdgeRebuild.Metro
 
             if (string.Equals(target, "inprivate:", StringComparison.OrdinalIgnoreCase))
             {
-                if (!await WindowManager.OpenInPrivateWindowAsync(_defaultEngine, "about:blank"))
-                    NotificationService.ShowToast("无法打开 InPrivate 窗口", "窗口创建失败");
+                await OpenInPrivateWindowAsync();
                 return;
             }
 
@@ -301,13 +337,22 @@ namespace EdgeRebuild.Metro
         {
             base.OnNavigatedTo(e);
             var args = e.Parameter as NewWindowArgs;
-            _defaultEngine = args?.Engine ?? EngineType.WebView2;
+            EngineType requestedEngine = args?.Engine ?? EngineType.WebView2;
+            if (requestedEngine == EngineType.WebView2 && !WebView2Runtime.IsAvailable)
+            {
+                requestedEngine = EngineType.EdgeHtml;
+                _webView2MissingNoticePending = true;
+            }
+            _defaultEngine = requestedEngine;
             _appWindow = args?.AppWindow;
             _sessionSlot = args?.SessionSlot ?? 0;
             string url = args?.Url ?? "about:blank";
             _tabManager = new TabManager(() => MetroColorPalette.GetSkinColors());
+            _tabManager.IsInPrivateWindow = args?.IsInPrivate == true;
+            _tabManager.SessionSlot = _sessionSlot;      // 仅用于搁置组来源诊断；Metro 不写会话
             _tabManager.ParticipatesInSession = false;   // Metro 独立窗口不写共享会话，避免覆盖主窗口恢复快照
             _tabManager.Initialize(null, ContentPanel);
+            _sweptPane?.Initialize(_tabManager);
             _tabManager.TabCreated += AttachStripRefresh;
             _tabManager.TabClosed += viewItem =>
             {
@@ -364,23 +409,31 @@ namespace EdgeRebuild.Metro
             UpdateFavoriteState();
             _ = UpdateReaderButtonAsync(tab);
             if (!_isFullscreen) ShowBottomBar();   // 切标签恢复底栏；全屏保持无 chrome
+            UpdateWindowTitle();
+            TabStrip.Refresh(_tabManager.Tabs, FindViewItem(_tabManager.CurrentTab));
+            RefreshGridIfOpen();
+            RefreshTabsPanelIfOpen();
+            FadeContentIn();
+        }
+
+        private void UpdateWindowTitle()
+        {
+            string title = _tabManager?.CurrentTab?.Title ?? "";
+            if (string.IsNullOrWhiteSpace(title)) title = "Metro IE";
+            if (_tabManager?.IsInPrivateWindow == true) title = "InPrivate - " + title;
+
             if (_appWindow != null && PlatformCompat.HasAppWindow)
             {
-                AppWindowCompat.SetTitle(_appWindow, tab.Title ?? "Metro IE");
+                AppWindowCompat.SetTitle(_appWindow, title);
             }
             else
             {
                 try
                 {
-                    Windows.UI.ViewManagement.ApplicationView.GetForCurrentView().Title =
-                        tab.Title ?? "Metro IE";
+                    Windows.UI.ViewManagement.ApplicationView.GetForCurrentView().Title = title;
                 }
                 catch { }
             }
-            TabStrip.Refresh(_tabManager.Tabs, FindViewItem(_tabManager.CurrentTab));
-            RefreshGridIfOpen();
-            RefreshTabsPanelIfOpen();
-            FadeContentIn();
         }
 
         // 前进/后退可用状态跟随实际历史记录变化（导航完成、后退/前进、脚本改历史都会触发）
@@ -435,6 +488,7 @@ namespace EdgeRebuild.Metro
                     if (_tabsPanelOpen) CloseTabsPanel();
                     if (_gridOpen) CloseGrid();
                     if (_commandBarOpen) CloseCommandBar();
+                    if (_sweptPaneOpen) CloseSweptPane();
                     HideBottomBar();
                 }
                 else
@@ -455,6 +509,7 @@ namespace EdgeRebuild.Metro
         {
             if (_commandBarOpen) return;
             if (_tabsPanelOpen) CloseTabsPanel();
+            if (_sweptPaneOpen) CloseSweptPane();
             _commandBarOpen = true;
             ShowBottomBar();
             CommandBar.UpdateTabCount(_tabManager.Tabs.Count);
@@ -499,9 +554,11 @@ namespace EdgeRebuild.Metro
             if (_settingsOpen) return;
             if (_favoritesOpen) CloseFavoritesPanel();
             if (_tabsPanelOpen) CloseTabsPanel();
+            if (_sweptPaneOpen) CloseSweptPane();
             _settingsOpen = true;
             ShowBottomBar();
             SettingsPanel.UpdateZoomPercent((int)Math.Round(_zoomFactor * 100));
+            SettingsPanel.SetInPrivateState(_tabManager.IsInPrivateWindow);
             SettingsPanel.Visibility = Visibility.Visible;
             SettingsPanel.RenderTransform = new TranslateTransform { X = 346 };
             var sb = new Storyboard();
@@ -564,6 +621,7 @@ namespace EdgeRebuild.Metro
             if (_favoritesOpen) return;
             if (_settingsOpen) CloseSettingsPanel();
             if (_tabsPanelOpen) CloseTabsPanel();
+            if (_sweptPaneOpen) CloseSweptPane();
             _favoritesOpen = true;
             ShowBottomBar();
             // 面板停在地址栏上方，星标与地址栏保持可见（可再次点星标收起）
@@ -627,10 +685,82 @@ namespace EdgeRebuild.Metro
 
         // P2-13：Metro 窗口 InPrivate——TabManager.IsInPrivateWindow 驱动
         // （新标签 SetInPrivate：不写历史、隐身主页；会话本就不参与）
-        private void SettingsPanel_InPrivateToggled(bool on)
+        private void SettingsPanel_InPrivateToggled(bool on) => ApplyInPrivateMode(on, false);
+
+        /// <summary>新建一个 Metro InPrivate 窗口（独立窗口；当前窗口状态不变）。</summary>
+        private async Task OpenInPrivateWindowAsync()
         {
+            if (!await WindowManager.OpenMetroInPrivateWindowAsync(_defaultEngine, "about:blank"))
+                NotificationService.ShowToast("无法打开 InPrivate 窗口", "窗口创建失败");
+        }
+
+        private void ToggleInPrivateMode()
+        {
+            if (_tabManager == null) return;
+            ApplyInPrivateMode(!_tabManager.IsInPrivateWindow, true);
+        }
+
+        private void ApplyInPrivateMode(bool on, bool syncSettingsPanel)
+        {
+            if (_tabManager == null || _tabManager.IsInPrivateWindow == on) return;
             _tabManager.IsInPrivateWindow = on;
-            NotificationService.ShowToast("设置", on ? "已开启 InPrivate：新开标签不写历史" : "已关闭 InPrivate");
+            if (syncSettingsPanel) SettingsPanel.SetInPrivateState(on);
+            if (on && _sweptPaneOpen) CloseSweptPane();   // 搁置数据落盘，InPrivate 下不提供入口
+            UpdateWindowTitle();
+            NotificationService.ShowToast(
+                "InPrivate",
+                on ? "已进入 InPrivate 模式：新标签不写历史" : "已退出 InPrivate 模式");
+        }
+
+        // ---- 渲染引擎切换（只影响本 Metro 窗口：当前标签重建 + 后续新标签默认） ----
+        private async Task SwitchEngineAsync(EngineType newEngine)
+        {
+            if (_tabManager == null) return;
+            if (newEngine == EngineType.WebView2 && !WebView2Runtime.IsAvailable)
+            {
+                WebView2Runtime.NotifyMissing();
+                NotificationService.ShowToast("无法切换引擎", "WebView2 运行时未安装");
+                return;
+            }
+
+            var current = _tabManager.CurrentTab;
+            if (current == null || current.Engine == newEngine)
+            {
+                _defaultEngine = newEngine;
+                return;
+            }
+
+            var viewItem = _tabManager.Tabs.FirstOrDefault(v => v.Tab == current);
+            if (viewItem == null) return;
+
+            string currentUrl = !string.IsNullOrEmpty(current.CurrentUrl)
+                ? current.CurrentUrl
+                : (viewItem.FallbackUrl ?? "");
+            bool wasMetroHome = ToolbarControl.IsNtpUrl(currentUrl);
+            if (wasMetroHome) currentUrl = "about:blank";
+
+            try
+            {
+                // 先建新标签再关旧标签：避免关闭唯一标签时触发 TabCountChanged 自动补标签。
+                var newItem = await _tabManager.CreateTabAsync(
+                    newEngine, currentUrl, viewItem.IsPinned, wasMetroHome);
+                if (newItem == null) return;
+
+                _defaultEngine = newEngine;
+                await _tabManager.SwitchToTabAsync(newItem);
+                await _tabManager.CloseTabAsync(viewItem, false);
+                RefreshTabsPanelIfOpen();
+                RefreshGridIfOpen();
+                FocusCurrentTabContent();
+                NotificationService.ShowToast(
+                    "渲染引擎",
+                    newItem.Tab.Engine == EngineType.WebView2 ? "已切换到 WebView2" : "已切换到 EdgeHTML");
+            }
+            catch (Exception ex)
+            {
+                Services.Diagnostics.Log($"[Metro] 引擎切换失败: {ex}");
+                NotificationService.ShowToast("引擎切换失败", ex.Message);
+            }
         }
 
         private async void SettingsPanel_ClearHistoryRequested()
@@ -743,6 +873,18 @@ namespace EdgeRebuild.Metro
                     CopyText(url);
             };
             menu.Items.Add(copyItem);
+            menu.Items.Add(new MenuFlyoutSeparator());
+
+            var sweepItem = new MenuFlyoutItem
+            {
+                Text = "搁置此标签页",
+                Icon = CreateSweepIcon(),
+                IsEnabled = !_tabManager.IsInPrivateWindow
+                    && !item.IsPinned
+                    && _tabManager.Tabs.Count > 1
+            };
+            sweepItem.Click += (s, a) => _ = SweepTabsAsync(new[] { item });
+            menu.Items.Add(sweepItem);
 
             menu.Items.Add(new MenuFlyoutSeparator());
 
@@ -792,6 +934,89 @@ namespace EdgeRebuild.Metro
             RefreshGridIfOpen();
         }
 
+        // ---- Tab Sweep（Metro 版：复用主窗口抽屉，Flyout 承载） ----
+        private static FontIcon CreateSweepIcon() => new FontIcon
+        {
+            Glyph = "\xED50",
+            FontFamily = (FontFamily)Application.Current.Resources["BrowserMdlFontFamily"]
+        };
+
+        private async Task OpenSweptPaneAsync()
+        {
+            if (_sweptPaneOpen || _sweptPane == null || _sweptPaneFlyout == null) return;
+            if (_tabManager == null || _tabManager.IsInPrivateWindow)
+            {
+                NotificationService.ShowToast("标签页", "InPrivate 窗口不支持搁置标签页");
+                return;
+            }
+
+            if (_settingsOpen) CloseSettingsPanel();
+            if (_favoritesOpen) CloseFavoritesPanel();
+            if (_tabsPanelOpen) CloseTabsPanel();
+            if (_gridOpen) CloseGrid();
+            if (_commandBarOpen) CloseCommandBar();
+            ShowBottomBar();
+
+            _sweptPane.Width = Math.Max(280, Math.Min(640, ActualWidth - 24));
+            _sweptPane.Height = Math.Max(240, Math.Min(430, ActualHeight - _bottomBarFullHeight - 40));
+            _sweptPane.ApplyColors(MetroColorPalette.GetSkinColors());
+
+            _sweptPaneOpen = true;
+            _sweptPaneFlyout.ShowAt(BottomBar);
+            await _sweptPane.RefreshAsync();
+            if (_sweptPaneOpen)
+                _sweptPane.FocusPane();
+        }
+
+        private void CloseSweptPane()
+        {
+            if (!_sweptPaneOpen) return;
+            _sweptPaneOpen = false;
+            _sweptPaneFlyout?.Hide();
+        }
+
+        private async Task SweepOtherTabsAsync()
+        {
+            if (_tabManager == null || _tabManager.IsInPrivateWindow) return;
+            var current = _tabManager.CurrentTab;
+            var others = _tabManager.Tabs
+                .Where(t => t != current && !t.IsPinned)
+                .ToList();
+            if (others.Count == 0)
+            {
+                NotificationService.ShowToast("标签页", "没有可搁置的其他标签页");
+                return;
+            }
+            await SweepTabsAsync(others);
+        }
+
+        private async Task SweepTabsAsync(IReadOnlyList<TabViewItem> tabs)
+        {
+            if (_tabManager == null || _tabManager.IsInPrivateWindow || tabs == null) return;
+
+            var sweep = tabs
+                .Where(t => t != null && _tabManager.Tabs.Contains(t) && !t.IsPinned)
+                .ToList();
+            if (sweep.Count == 0 || _tabManager.Tabs.Count - sweep.Count < 1)
+            {
+                NotificationService.ShowToast("标签页", "没有可搁置的标签页");
+                return;
+            }
+
+            var group = await SweptTabManager.SweepAsync(_tabManager, sweep, _tabManager.SessionSlot);
+            if (group == null)
+            {
+                NotificationService.ShowToast("标签页", "搁置失败，请稍后重试");
+                return;
+            }
+
+            NotificationService.ShowToast("标签页", $"已搁置 {group.Tabs.Count} 个标签页");
+            RefreshTabsPanelIfOpen();
+            RefreshGridIfOpen();
+            if (_sweptPaneOpen && _sweptPane != null)
+                await _sweptPane.RefreshAsync();
+        }
+
         // 标签条右端“…”：只放标签/窗口操作，浏览器级命令归地址栏“…”菜单
         private void TabStrip_MoreRequested()
         {
@@ -804,6 +1029,14 @@ namespace EdgeRebuild.Metro
             };
             tabsItem.Click += (s, a) => ToggleTabsPanel();
             menu.Items.Add(tabsItem);
+
+            var sweptItem = new MenuFlyoutItem
+            {
+                Text = "已搁置的标签页",
+                Icon = CreateSweepIcon()
+            };
+            sweptItem.Click += (s, a) => _ = OpenSweptPaneAsync();
+            menu.Items.Add(sweptItem);
 
             var closeAllItem = new MenuFlyoutItem
             {
@@ -820,6 +1053,14 @@ namespace EdgeRebuild.Metro
             };
             newWindowItem.Click += (s, a) => _ = WindowManager.OpenMetroWindowAsync(_defaultEngine, "about:blank");
             menu.Items.Add(newWindowItem);
+
+            var inPrivateWindowItem = new MenuFlyoutItem
+            {
+                Text = "新建 InPrivate 窗口",
+                Icon = new FontIcon { Glyph = "\xE72E", FontFamily = new FontFamily("Segoe MDL2 Assets") }
+            };
+            inPrivateWindowItem.Click += (s, a) => _ = OpenInPrivateWindowAsync();
+            menu.Items.Add(inPrivateWindowItem);
 
             menu.Placement = FlyoutPlacementMode.Top;   // 从标签条“…”向上展开
             menu.ShowAt(TabStrip.MoreAnchor);
@@ -976,6 +1217,54 @@ namespace EdgeRebuild.Metro
             };
             restoreItem.Click += (s, a) => RestoreClosedTab();
             menu.Items.Add(restoreItem);
+
+            menu.Items.Add(new MenuFlyoutSeparator());
+
+            var engineSub = new MenuFlyoutSubItem { Text = "渲染引擎" };
+            var currentEngine = tab?.Engine ?? _defaultEngine;
+            var edgeHtmlItem = new MenuFlyoutItem { Text = "EdgeHTML" };
+            if (currentEngine == EngineType.EdgeHtml)
+            {
+                edgeHtmlItem.Icon = new FontIcon
+                {
+                    Glyph = "\xE73E",
+                    FontFamily = new FontFamily("Segoe MDL2 Assets")
+                };
+            }
+            edgeHtmlItem.Click += (s, a) => _ = SwitchEngineAsync(EngineType.EdgeHtml);
+            engineSub.Items.Add(edgeHtmlItem);
+
+            var webView2Item = new MenuFlyoutItem { Text = "WebView2" };
+            if (currentEngine == EngineType.WebView2)
+            {
+                webView2Item.Icon = new FontIcon
+                {
+                    Glyph = "\xE73E",
+                    FontFamily = new FontFamily("Segoe MDL2 Assets")
+                };
+            }
+            webView2Item.Click += (s, a) => _ = SwitchEngineAsync(EngineType.WebView2);
+            engineSub.Items.Add(webView2Item);
+            menu.Items.Add(engineSub);
+
+            var inPrivateWindowItem = new MenuFlyoutItem
+            {
+                Text = "新建 InPrivate 窗口",
+                Icon = new FontIcon { Glyph = "\xE72E", FontFamily = new FontFamily("Segoe MDL2 Assets") }
+            };
+            inPrivateWindowItem.Click += (s, a) => _ = OpenInPrivateWindowAsync();
+            menu.Items.Add(inPrivateWindowItem);
+
+            bool inPrivate = _tabManager?.IsInPrivateWindow == true;
+            var inPrivateItem = new MenuFlyoutItem
+            {
+                Text = inPrivate ? "退出 InPrivate 模式" : "进入 InPrivate 模式",
+                Icon = new FontIcon { Glyph = "\xE72E", FontFamily = new FontFamily("Segoe MDL2 Assets") }
+            };
+            inPrivateItem.Click += (s, a) => ToggleInPrivateMode();
+            menu.Items.Add(inPrivateItem);
+
+            menu.Items.Add(new MenuFlyoutSeparator());
 
             var fullscreenItem = new MenuFlyoutItem
             {
@@ -1761,6 +2050,7 @@ namespace EdgeRebuild.Metro
             if (_favoritesOpen) CloseFavoritesPanel();
             if (_gridOpen) CloseGrid();
             if (_commandBarOpen) CloseCommandBar();
+            if (_sweptPaneOpen) CloseSweptPane();
             ShowBottomBar();
 
             _tabsPanelOpen = true;
@@ -1828,6 +2118,7 @@ namespace EdgeRebuild.Metro
             if (_favoritesOpen) CloseFavoritesPanel();
             if (_tabsPanelOpen) CloseTabsPanel();
             if (_settingsOpen) CloseSettingsPanel();
+            if (_sweptPaneOpen) CloseSweptPane();
             _gridOpen = true;
             ShowBottomBar();   // 网格覆盖全屏时保持 chrome 一致
             // 覆盖层始终 Visible(构造即可见,窗口显示时完成首次布局——延迟可见化的
@@ -1984,7 +2275,8 @@ namespace EdgeRebuild.Metro
                         break;
                     case VirtualKey.N:
                         e.Handled = true;
-                        _ = _tabManager.CreateTabAsync(_defaultEngine, "about:blank", false, true);
+                        if (shift) _ = OpenInPrivateWindowAsync();   // Ctrl+Shift+N：新建 InPrivate 窗口
+                        else _ = _tabManager.CreateTabAsync(_defaultEngine, "about:blank", false, true);
                         break;
                     case VirtualKey.R:
                         e.Handled = true;

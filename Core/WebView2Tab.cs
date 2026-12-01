@@ -132,7 +132,17 @@ namespace EdgeRebuild.Core
             try
             {
                 if (_webView.CoreWebView2 != null || _disposed) return;
-                await _webView.EnsureCoreWebView2Async();
+                try
+                {
+                    await _webView.EnsureCoreWebView2Async();
+                }
+                catch
+                {
+                    // 运行时在标签创建后被卸载/损坏：让 App 弹一次安装提示，异常仍交给上层处理。
+                    if (!WebView2Runtime.IsAvailable)
+                        WebView2Runtime.NotifyMissing();
+                    throw;
+                }
                 if (_disposed) return;
                 var core = _webView.CoreWebView2;
                 if (core == null) return;
