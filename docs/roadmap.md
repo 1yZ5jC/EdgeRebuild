@@ -251,7 +251,7 @@
 - [ ] R6-11 Tabs 面板后台标签缩略图（候选）：
       当前面板只显示 favicon + 标题；可评估为后台标签补缩略图，但需控制 WebView2 捕获
       开销，优先只对最近使用的前若干个标签生成。
-- [ ] R6-12 Metro 引擎/InPrivate 入口与 WebView2 缺失提示（2026-12-01 实现，待实测）：
+- [ ] R6-12 Metro 引擎/InPrivate 入口与 WebView2 缺失提示（2026-12-01 实现，2026-12-02 继续实机复验）：
       地址栏“…”与命令栏“更多”加入“渲染引擎”子菜单（EdgeHTML/WebView2，当前项打勾）、
       “新建 InPrivate 窗口”和“进入/退出 InPrivate 模式”；标签条“…”也加入“新建 InPrivate 窗口”，
       Metro 界面获得焦点时 Ctrl+Shift+N 可直接新建（地址栏与网页内容内均经快捷键桥生效）。
@@ -265,6 +265,13 @@
       补齐复制、粘贴、全选、搜索选中内容、标记高亮、打印、查看源代码等常用操作。
       WebView2 与 EdgeHTML 均回传 `IsEditable`/`HasSelection`，粘贴优先 `insertText`，
       input/textarea 用选区替换兜底；菜单固定 Metro 深色色板。
+- [x] R6-14 17763 Hub / 设置分区切换修复（2026-12-02，用户复测通过）：
+      1809 的 `NavigationView` 点击导航项可能只更新选中态、不触发 `SelectionChanged`。
+      Hub / 设置改用 `ItemInvoked` 主路径 + `SelectionChanged` 兜底；新增
+      `NavigationViewTagHelper`，从 `InvokedItem`、容器、容器 `Content`、`MenuItems`
+      多级解析分区 Tag；设置面板构造时直接填充“常规”，Hub 用 `_appliedSectionTag`
+      去重重复事件，`ShowHistory`/`ShowDownloads` 直接切面板。
+      诊断日志：`[Hub] 分区=...`、`[设置] 分区=...`。
 
 ## P0 — 高价值低成本
 - [x] P0-4 多主窗口会话覆盖隐患：`SessionTabs` 单快照表，两个主窗口互踩（D1 同款）。方案：副窗口 `ParticipatesInSession=false`

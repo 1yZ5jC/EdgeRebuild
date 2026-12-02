@@ -176,6 +176,7 @@
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"
             AlwaysShowHeader="False"
+            ItemInvoked="HubNavView_ItemInvoked"
             SelectionChanged="HubNavView_SelectionChanged"
             Background="Transparent"
             IsHitTestVisible="True"

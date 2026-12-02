@@ -10,6 +10,7 @@
         IsBackButtonVisible="Collapsed"
         IsSettingsVisible="False"
         AlwaysShowHeader="True"
+        ItemInvoked="SettingsNavView_ItemInvoked"
         SelectionChanged="SettingsNavView_SelectionChanged"
         Background="Transparent">
 

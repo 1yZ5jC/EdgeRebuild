@@ -2,7 +2,12 @@
 
 EdgeRebuild 是一个 **Vibe Coding** 的浏览器外壳项目，目标是复刻旧版 Edge（EdgeHTML / Spartan）与 Metro IE 的风味，同时保留现代 Chromium 内核的可用性。
 
-当前里程碑：**7.8 · R5 质量项**（R5-1 快速切换 / R5-4 无障碍与 nullable 清理，2026-11-18）
+当前里程碑：**8.0 · Metro IE 打磨**（2026-11-18 – 2026-12-02，Pre1–Pre14）
+
+> 8.0 聚焦 Metro IE 窗口：黑色底栏与圆形地址栏、三列建议、底部 Tabs 面板、收藏夹面板、
+> 阅读 / 全屏、页面内左右滑动、Tab Sweep、引擎 / InPrivate 入口与网页右键菜单；
+> 同时修复 Windows 10 1809 上 Hub / 设置分区切换失效。完整变更见
+> [`docs/milestone-8.0-changelog.md`](docs/milestone-8.0-changelog.md)。
 
 ## 项目概览
 
@@ -30,7 +35,12 @@ EdgeRebuild 是一个 **Vibe Coding** 的浏览器外壳项目，目标是复刻
 - **收藏夹**：无限层级文件夹、重命名 / 移动 / 递归删除、上移 / 下移、导入 / 导出 Netscape HTML、根级文件夹收藏栏菜单、打开全部 / 在新窗口打开全部；同一 URL 全局唯一，新收藏默认进根目录。
 - 收藏编辑面板（地址栏星标 / Ctrl+D）：改名、选择文件夹、新建子文件夹、删除收藏。
 - **新标签页**：Classic 与 Metro 磁贴两套主页；搜索建议来自历史与收藏；支持收藏磁贴种子。
-- **Metro IE 窗口**：无标签条、标签缩略图网格、磁贴主页，复刻 Win8 / 8.1 IE。
+- **Metro IE 窗口**：黑色底栏 + 活动标签描边、圆形地址栏按钮、边框 URL 框、三列建议、
+  收藏夹面板、底部 Tabs 面板与全屏标签网格，复刻 Win8 / 8.1 IE。
+- **Metro 交互**：标签右键 / 中键 / 滚轮、Tab Sweep、阅读模式与全屏沉浸、底缘上滑、
+  页面内触摸 / 触摸板左右滑动。
+- **Metro 引擎与隐私**：渲染引擎切换、新建 / 切换 InPrivate 窗口、Ctrl+Shift+N、
+  WebView2 缺失提示与自动回退。
 - 工具栏：地址栏自动补全与搜索、中文域名 / Punycode、HTTPS 失败自动降级、安全状态、引擎切换、缩放、查找栏、网页捕获（截图批注）、大声朗读（TTS）、打印。
 - 皮肤：Spartan / Modern IE 双皮肤，跟随系统浅色 / 深色；动画尊重系统“显示动画”设置，启动与会话恢复阶段不播放。
 - 启动性能：设置一次性缓存、Hub / 设置按需加载、`crash.log` 记录启动计时。
@@ -97,10 +107,13 @@ Release|x86 使用 NativeAOT（`PublishAot=true`）发布，产物约 11 MB（�
 
 ## 路线图
 
-近期工作与状态见 `docs/roadmap.md`。近期计划：
+近期工作与状态见 `docs/roadmap.md`，8.0 完整变更见
+[`docs/milestone-8.0-changelog.md`](docs/milestone-8.0-changelog.md)。
 
-- R5-4 质量项：图标按钮无障碍名称、Hub 键盘导航、nullable 警告清理已完成；真实 1809 复验按
-  `docs/win10-1809-regression-checklist.md` 执行。
+- 8.0 Metro IE 打磨：除 R6-11（候选）外代码完成；R6-1 / 2 / 7 / 8 / 9 / 10 / 13 已通过用户实机验收，
+  R6-3 / 4 / 5 / 6 待触摸与完整实机回归，R6-12 引擎 / InPrivate 入口继续复验。
+- 1809 专项：R6-14 Hub / 设置分区切换已修复并复测通过；
+  其余项按 `docs/win10-1809-regression-checklist.md` 执行。
 - R1-1 / R1-2：多窗口回归清单与关闭链观察。
 
 暂缓：PDF 朗读、Sweep 整组重命名 / 共享、经典皮肤、扩展体系、独立 PDF 进程（见 R4-4）。

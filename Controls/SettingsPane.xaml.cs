@@ -34,8 +34,12 @@ namespace EdgeRebuild.Controls
             this.InitializeComponent();
             BuildContentPanels();
             SettingsNavView.SelectedItem = SettingsNavView.MenuItems[0];
+            // 17763 的 NavigationView 在加载前设置 SelectedItem 可能不触发 SelectionChanged，
+            // 直接填充默认分区，避免设置面板内容空白。
+            ShowSection("General");
         }
 
+        private string? _currentSectionTag;
         private bool _settingsLoaded;
         private System.Threading.Tasks.Task? _settingsLoading;
 
@@ -425,28 +429,52 @@ namespace EdgeRebuild.Controls
             _forceLegacyStatus.Text = $"当前进程：{mode}。开关修改将在重启应用后生效。";
         }
 
+        private void SettingsNavView_ItemInvoked(Windows.UI.Xaml.Controls.NavigationView sender, Windows.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs args)
+        {
+            // 17763 的 NavigationView 点击导航项时可能只更新选中态、不触发 SelectionChanged。
+            // ItemInvoked 是各版本都稳定的用户点击入口，这里作为主路径。
+            string? tag = NavigationViewTagHelper.ResolveInvokedTag(sender, args);
+            if (tag != null)
+                ShowSection(tag);
+            else
+                Services.Diagnostics.Log($"[设置] ItemInvoked 未识别 item={args.InvokedItem?.GetType().Name ?? "null"} container={args.InvokedItemContainer?.GetType().Name ?? "null"}");
+        }
+
         private void SettingsNavView_SelectionChanged(Windows.UI.Xaml.Controls.NavigationView sender, Windows.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs args)
         {
-            if (args.SelectedItem is Windows.UI.Xaml.Controls.NavigationViewItem item && item.Tag is string tag)
+            string? tag = NavigationViewTagHelper.GetTag(args.SelectedItem);
+            if (tag != null)
+                ShowSection(tag);
+        }
+
+        /// <summary>
+        /// 切换设置分区。ItemInvoked 与 SelectionChanged 共用，同分区重复事件直接忽略。
+        /// </summary>
+        private void ShowSection(string tag)
+        {
+            if (_currentSectionTag == tag) return;
+            // 防御：17763 上 NavigationView 可能在 XAML 解析阶段提前抛选中事件，
+            // 此时内容面板/ContentArea 尚未就绪。
+            if (_panels is null || ContentArea is null) return;
+
+            int index = tag switch
             {
-                int index = tag switch
-                {
-                    "General" => 0,
-                    "Appearance" => 1,
-                    "Download" => 2,
-                    "Engine" => 3,
-                    "Privacy" => 4,
-                    "Performance" => 5,
-                    "About" => 6,
-                    "Debug" => 7,
-                    _ => 0
-                };
-                if (index < _panels.Length)
-                {
-                    ContentArea.Content = _panels[index];
-                    AnimateSectionEntrance(ContentArea);
-                }
-            }
+                "General" => 0,
+                "Appearance" => 1,
+                "Download" => 2,
+                "Engine" => 3,
+                "Privacy" => 4,
+                "Performance" => 5,
+                "About" => 6,
+                "Debug" => 7,
+                _ => 0
+            };
+            if (index < 0 || index >= _panels.Length) return;
+
+            Services.Diagnostics.Log($"[设置] 分区={tag}");
+            _currentSectionTag = tag;
+            ContentArea.Content = _panels[index];
+            AnimateSectionEntrance(ContentArea);
         }
 
         /// <summary>

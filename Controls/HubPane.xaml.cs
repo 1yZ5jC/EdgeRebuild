@@ -98,6 +98,7 @@ namespace EdgeRebuild.Controls
         private readonly UISettings _uiSettings = new UISettings();
         private bool _suppressSectionAnimation = true;   // 启动时隐藏面板首次选中不播动画
         private string _currentSectionTag = "Favorites"; // 当前可见分区，供打开 Hub 时按需刷新
+        private string? _appliedSectionTag;              // 已实际切换到的分区，用于去重 ItemInvoked/SelectionChanged
 
         public HubPane()
         {
@@ -111,8 +112,9 @@ namespace EdgeRebuild.Controls
             // SelectionChanged 建好；历史/稍后读/下载/集锦首次选中时再加载。
             if (HubNavView.SelectedItem == null)
                 HubNavView.SelectedItem = HubNavView.MenuItems[0];   // 触发 SelectionChanged
-            else
-                RefreshFavorites();
+            // 17763 的 NavigationView 在部分路径下只更新选中态、不触发 SelectionChanged，
+            // 这里直接兜底填充一次，避免 Hub 停在旧分区或空白内容。
+            ShowSection(_currentSectionTag);
             _suppressSectionAnimation = false;
             ApplyResponsiveLayout(ActualWidth);
         }
@@ -445,21 +447,20 @@ namespace EdgeRebuild.Controls
 
         public void ShowHistory()
         {
+            ShowSection("History", forceRefresh: true);
             if (HubNavView.MenuItems.Count > 1)
                 HubNavView.SelectedItem = HubNavView.MenuItems[1];
-            if (!SuppressHistory)
-                RefreshHistory();
         }
 
         /// <summary>打开 Hub 时把键盘焦点放到当前分区导航项，方向键即可切换分区。</summary>
         public void FocusInitial()
         {
-            if (HubNavView.SelectedItem is NavigationViewItem selected)
+            if (HubNavView.SelectedItem is Windows.UI.Xaml.Controls.NavigationViewItemBase selected)
             {
                 selected.Focus(FocusState.Programmatic);
                 return;
             }
-            if (HubNavView.MenuItems.Count > 0 && HubNavView.MenuItems[0] is NavigationViewItem first)
+            if (HubNavView.MenuItems.Count > 0 && HubNavView.MenuItems[0] is Windows.UI.Xaml.Controls.NavigationViewItemBase first)
                 first.Focus(FocusState.Programmatic);
             else
                 HubNavView.Focus(FocusState.Programmatic);
@@ -477,9 +478,9 @@ namespace EdgeRebuild.Controls
         public void ShowDownloads()
         {
             // 导航项顺序：0=收藏夹 1=历史记录 2=稍后读 3=下载 4=集锦
+            ShowSection("Downloads", forceRefresh: true);
             if (HubNavView.MenuItems.Count > 3)
                 HubNavView.SelectedItem = HubNavView.MenuItems[3];
-            LoadDownloads();
         }
 
         public void RefreshDownloads() => LoadDownloads();
@@ -1486,47 +1487,73 @@ namespace EdgeRebuild.Controls
             return btn;
         }
 
+        private void HubNavView_ItemInvoked(Windows.UI.Xaml.Controls.NavigationView sender, Windows.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs args)
+        {
+            // 17763 的 NavigationView 点击导航项时可能只更新选中态、不触发 SelectionChanged。
+            // ItemInvoked 是各版本都稳定的用户点击入口，这里作为主路径。
+            string? tag = NavigationViewTagHelper.ResolveInvokedTag(sender, args);
+            if (tag != null)
+                ShowSection(tag);
+            else
+                Services.Diagnostics.Log($"[Hub] ItemInvoked 未识别 item={args.InvokedItem?.GetType().Name ?? "null"} container={args.InvokedItemContainer?.GetType().Name ?? "null"}");
+        }
+
         private void HubNavView_SelectionChanged(Windows.UI.Xaml.Controls.NavigationView sender, Windows.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs args)
         {
-            if (args.SelectedItem is Windows.UI.Xaml.Controls.NavigationViewItem item && item.Tag is string tag)
-            {
-                _currentSectionTag = tag;
-                if (SuppressHistory && tag == "History")
-                {
-                    // InPrivate 模式：不加载历史列表，面板内显示提示
-                    FavPanel.Visibility = Visibility.Collapsed;
-                    HistoryPanel.Visibility = Visibility.Visible;
-                    ReadingPanel.Visibility = Visibility.Collapsed;
-                    DownloadsPanel.Visibility = Visibility.Collapsed;
-                    CollectionsPanel.Visibility = Visibility.Collapsed;
-                    HistoryToolbar.Visibility = Visibility.Collapsed;
-                    HistoryListView.Visibility = Visibility.Collapsed;
-                    HistoryEmptyState.Visibility = Visibility.Collapsed;
-                    InPrivateNotice.Visibility = Visibility.Visible;
-                    AnimateSectionEntrance(HistoryPanel);
-                    return;
-                }
-                FavPanel.Visibility = tag == "Favorites" ? Visibility.Visible : Visibility.Collapsed;
-                HistoryPanel.Visibility = tag == "History" ? Visibility.Visible : Visibility.Collapsed;
-                ReadingPanel.Visibility = tag == "ReadingList" ? Visibility.Visible : Visibility.Collapsed;
-                DownloadsPanel.Visibility = tag == "Downloads" ? Visibility.Visible : Visibility.Collapsed;
-                CollectionsPanel.Visibility = tag == "Collections" ? Visibility.Visible : Visibility.Collapsed;
-                if (tag == "Favorites") RefreshFavorites();
-                if (tag == "History") RefreshHistory();
-                if (tag == "ReadingList") RefreshReadingList();
-                if (tag == "Downloads") LoadDownloads();
-                if (tag == "Collections") RefreshCollections();
+            string? tag = NavigationViewTagHelper.GetTag(args.SelectedItem);
+            if (tag != null)
+                ShowSection(tag);
+        }
 
-                AnimateSectionEntrance(tag switch
-                {
-                    "Favorites" => FavPanel,
-                    "History" => HistoryPanel,
-                    "ReadingList" => ReadingPanel,
-                    "Downloads" => DownloadsPanel,
-                    "Collections" => CollectionsPanel,
-                    _ => null
-                });
+        /// <summary>
+        /// 切换 Hub 分区。ItemInvoked 与 SelectionChanged 共用：
+        /// 先到的事件负责切面板，后到的同分区事件直接忽略，避免重复刷新数据源。
+        /// </summary>
+        private void ShowSection(string tag, bool forceRefresh = false)
+        {
+            bool switched = _appliedSectionTag != tag;
+            if (!switched && !forceRefresh) return;
+
+            Services.Diagnostics.Log($"[Hub] 分区={tag} switched={switched} force={forceRefresh}");
+            _appliedSectionTag = tag;
+            _currentSectionTag = tag;
+
+            if (SuppressHistory && tag == "History")
+            {
+                // InPrivate 模式：不加载历史列表，面板内显示提示
+                FavPanel.Visibility = Visibility.Collapsed;
+                HistoryPanel.Visibility = Visibility.Visible;
+                ReadingPanel.Visibility = Visibility.Collapsed;
+                DownloadsPanel.Visibility = Visibility.Collapsed;
+                CollectionsPanel.Visibility = Visibility.Collapsed;
+                HistoryToolbar.Visibility = Visibility.Collapsed;
+                HistoryListView.Visibility = Visibility.Collapsed;
+                HistoryEmptyState.Visibility = Visibility.Collapsed;
+                InPrivateNotice.Visibility = Visibility.Visible;
+                AnimateSectionEntrance(HistoryPanel);
+                return;
             }
+
+            FavPanel.Visibility = tag == "Favorites" ? Visibility.Visible : Visibility.Collapsed;
+            HistoryPanel.Visibility = tag == "History" ? Visibility.Visible : Visibility.Collapsed;
+            ReadingPanel.Visibility = tag == "ReadingList" ? Visibility.Visible : Visibility.Collapsed;
+            DownloadsPanel.Visibility = tag == "Downloads" ? Visibility.Visible : Visibility.Collapsed;
+            CollectionsPanel.Visibility = tag == "Collections" ? Visibility.Visible : Visibility.Collapsed;
+            if (tag == "Favorites") RefreshFavorites();
+            if (tag == "History") RefreshHistory();
+            if (tag == "ReadingList") RefreshReadingList();
+            if (tag == "Downloads") LoadDownloads();
+            if (tag == "Collections") RefreshCollections();
+
+            AnimateSectionEntrance(tag switch
+            {
+                "Favorites" => FavPanel,
+                "History" => HistoryPanel,
+                "ReadingList" => ReadingPanel,
+                "Downloads" => DownloadsPanel,
+                "Collections" => CollectionsPanel,
+                _ => null
+            });
         }
 
         /// <summary>
