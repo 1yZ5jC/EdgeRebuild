@@ -10,6 +10,7 @@ namespace EdgeRebuild.CoreTests
         [InlineData("swf", PageShortcutKey.SwipeForward)]
         [InlineData("cr", PageShortcutKey.ReaderMode)]
         [InlineData("cst", PageShortcutKey.RestoreClosedTab)]
+        [InlineData("csn", PageShortcutKey.NewInPrivateWindow)]
         public void Parse_MapsMarkers(string marker, PageShortcutKey expected)
         {
             Assert.Equal(expected, PageKeyMarkers.Parse(marker));

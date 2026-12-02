@@ -65,6 +65,11 @@ namespace EdgeRebuild.Metro
 
         private bool _shutdownDone;   // 关闭清理幂等标志
 
+        // 修饰键状态：不信任 CoreWindow.GetKeyState（WebView 曾持有焦点时可能读成无修饰键），
+        // 由页面 KeyDown/KeyUp 自行维护；焦点在网页内时快捷键走页面桥，不经过这里。
+        private bool _ctrlDown;
+        private bool _shiftDown;
+
         // ---- 宿主级触摸板回退（与主窗口一致；页面桥仍是主路径） ----
         private readonly TouchpadSwipeDetector _hostSwipeDetector = new TouchpadSwipeDetector();
         private bool _hostSwipeDiagLogged;
@@ -112,6 +117,16 @@ namespace EdgeRebuild.Metro
             // 让跳转菜单等全局激活能路由到最近使用的 Metro 窗口。
             this.GotFocus += (s, e) => WindowManager.ReportSlotFocus(_sessionSlot);
 
+            // 窗口失活时清除修饰键追踪，防止 Alt+Tab 期间 KeyUp 丢失导致状态错位
+            if (Window.Current?.CoreWindow is { } coreWindow)
+            {
+                coreWindow.Activated += (s, e) =>
+                {
+                    if (e.WindowActivationState == Windows.UI.Core.CoreWindowActivationState.Deactivated)
+                        _ctrlDown = _shiftDown = false;
+                };
+            }
+
             _ = LoadChromeSettingAsync();
             // 兜底：若 Unloaded 事件仍会触发（部分销毁路径），幂等标志保证清理只跑一次；
             // 主路径是 WindowManager.Closed → Shutdown()（窗口销毁后 Unloaded 不可靠）
@@ -141,7 +156,8 @@ namespace EdgeRebuild.Metro
                 if (_webView2MissingNoticePending)
                 {
                     _webView2MissingNoticePending = false;
-                    WebView2Runtime.NotifyMissing();
+                    // 本窗口启动时显式要求 WebView2：即使本次会话已提示过，也再提示一次
+                    WebView2Runtime.NotifyMissing(force: true);
                 }
             };
         }
@@ -729,7 +745,8 @@ namespace EdgeRebuild.Metro
             if (_tabManager == null) return;
             if (newEngine == EngineType.WebView2 && !WebView2Runtime.IsAvailable)
             {
-                WebView2Runtime.NotifyMissing();
+                // 显式切换引擎：每次都给出安装提示，避免用户以为点击没反应
+                WebView2Runtime.NotifyMissing(force: true);
                 NotificationService.ShowToast("无法切换引擎", "WebView2 运行时未安装");
                 return;
             }
@@ -1935,6 +1952,9 @@ namespace EdgeRebuild.Metro
                 case PageShortcutKey.RestoreClosedTab:
                     RestoreClosedTab();
                     break;
+                case PageShortcutKey.NewInPrivateWindow:
+                    _ = OpenInPrivateWindowAsync();
+                    break;
                 case PageShortcutKey.CloseTab:
                     var currentItem = FindViewItem(_tabManager.CurrentTab);
                     if (currentItem != null)
@@ -2287,10 +2307,11 @@ namespace EdgeRebuild.Metro
         // ---- 键盘（Metro 窗口独立快捷键，不经过全局 ShortcutManager） ----
         private void Page_KeyDown(object sender, KeyRoutedEventArgs e)
         {
-            var ctrl = Windows.UI.Core.CoreWindow.GetForCurrentThread()?.GetKeyState(VirtualKey.Control)
-                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down) ?? false;
-            var shift = Windows.UI.Core.CoreWindow.GetForCurrentThread()?.GetKeyState(VirtualKey.Shift)
-                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down) ?? false;
+            if (e.Key == VirtualKey.Control) _ctrlDown = true;
+            else if (e.Key == VirtualKey.Shift) _shiftDown = true;
+
+            var ctrl = _ctrlDown;
+            var shift = _shiftDown;
 
             if (ctrl)
             {
@@ -2442,6 +2463,10 @@ namespace EdgeRebuild.Metro
             return true;
         }
 
-        private void Page_KeyUp(object sender, KeyRoutedEventArgs e) { }
+        private void Page_KeyUp(object sender, KeyRoutedEventArgs e)
+        {
+            if (e.Key == VirtualKey.Control) _ctrlDown = false;
+            else if (e.Key == VirtualKey.Shift) _shiftDown = false;
+        }
     }
 }

@@ -31,12 +31,16 @@ namespace EdgeRebuild.Core
             }
         }
 
-        /// <summary>运行时缺失时触发一次；由 App 负责显示安装提示。</summary>
+        /// <summary>运行时缺失时触发；由 App 负责显示安装提示。</summary>
         public static event Action? Missing;
 
-        public static void NotifyMissing()
+        /// <summary>
+        /// 运行时缺失时通知 App。自动回退路径默认只提示一次，避免每个新标签都弹窗；
+        /// 用户显式选择 WebView2（如引擎切换）时传 force=true，确保每次操作都有明确反馈。
+        /// </summary>
+        public static void NotifyMissing(bool force = false)
         {
-            if (_missingNotified) return;
+            if (_missingNotified && !force) return;
             _missingNotified = true;
             Diagnostics.Log("[WebView2] 未检测到 Evergreen Runtime，已回退到 EdgeHTML");
             try { Missing?.Invoke(); } catch { }

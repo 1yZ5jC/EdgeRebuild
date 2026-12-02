@@ -8,6 +8,7 @@ namespace EdgeRebuild.Core
         NewTab, CloseTab, FocusUrl, ToggleFullscreen, QuickSwitch,
         ReaderMode,       // Ctrl+Shift+R（Metro/主窗口共用桥）
         RestoreClosedTab, // Ctrl+Shift+T（Metro/主窗口共用桥）
+        NewInPrivateWindow, // Ctrl+Shift+N（Metro/主窗口共用桥）
         SwipeBack,        // 页面内触摸右滑（后退）
         SwipeForward      // 页面内触摸左滑（前进）
     }
@@ -37,6 +38,7 @@ namespace EdgeRebuild.Core
                 case "qa": return PageShortcutKey.QuickSwitch;          // Ctrl+Shift+A
                 case "cr": return PageShortcutKey.ReaderMode;           // Ctrl+Shift+R
                 case "cst": return PageShortcutKey.RestoreClosedTab;    // Ctrl+Shift+T
+                case "csn": return PageShortcutKey.NewInPrivateWindow;  // Ctrl+Shift+N
                 case "swb": return PageShortcutKey.SwipeBack;           // 触摸右滑
                 case "swf": return PageShortcutKey.SwipeForward;        // 触摸左滑
                 case "f11": return PageShortcutKey.ToggleFullscreen;   // F11

@@ -66,6 +66,7 @@ namespace EdgeRebuild.Core
             + " if (c && s && k===65) { mark('qa'); e.preventDefault(); return; }"
             + " if (c && s && k===82) { mark('cr'); e.preventDefault(); return; }"
             + " if (c && s && k===84) { mark('cst'); e.preventDefault(); return; }"
+            + " if (c && s && k===78) { mark('csn'); e.preventDefault(); return; }"
             + " if (c && !s && k===84) { mark('ct'); e.preventDefault(); return; }"
             + " if (c && !s && k===87) { mark('cw'); e.preventDefault(); return; }"
             + " if (c && !s && k===76) { mark('cl'); e.preventDefault(); return; }"

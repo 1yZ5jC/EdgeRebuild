@@ -180,12 +180,13 @@
       当前引擎项打勾；切换后当前页 URL 与固定状态保留，Metro 主页按新引擎重开，
       后续新标签沿用新引擎。
 - [ ] Metro “…”→“新建 InPrivate 窗口”打开独立 InPrivate 窗口；Metro 界面获得焦点时
-      Ctrl+Shift+N 同样可用。标题带 InPrivate 前缀，不写历史/会话，搁置入口禁用；
+      Ctrl+Shift+N 同样可用（地址栏或网页内容获得焦点均可）。标题带 InPrivate 前缀，
+      不写历史/会话，搁置入口禁用；
       退出 InPrivate 后恢复普通窗口。
 - [ ] Metro 地址栏“…”/命令栏“更多”→“进入/退出 InPrivate 模式”可用；设置面板 InPrivate
       开关与菜单状态同步，切换后新标签不写历史。
-- [ ] 未安装 WebView2 Runtime 时：启动/切换引擎自动回退 EdgeHTML，并弹出带下载入口的提示；
-      安装运行时后新建 WebView2 标签可正常加载。
+- [ ] 未安装 WebView2 Runtime 时：启动/自动回退只提示一次；显式切换引擎时每次都弹出带
+      下载入口的提示；安装运行时后新建 WebView2 标签可正常加载。
 - [ ] Segoe MDL2 Assets / BrowserMDL 图标在 1809 上均能显示（无方框 / 缺字）。
 
 ## 10. 稳定性与性能抽查

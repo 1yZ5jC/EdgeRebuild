@@ -759,6 +759,12 @@ namespace EdgeRebuild
             }
         }
 
+        private async Task OpenInPrivateWindowFromPageKeyAsync()
+        {
+            if (!await WindowManager.OpenInPrivateWindowAsync(_defaultEngine, "about:blank"))
+                NotificationService.ShowToast("无法打开 InPrivate 窗口", "窗口创建失败");
+        }
+
         // ---- 页面内快捷键的统一处理（CoreWindow 钩子、WebView2 消息、EdgeHTML marker 轮询共用） ----
         private void HandlePageKey(PageShortcutKey key, string source = "page")
         {
@@ -811,6 +817,9 @@ namespace EdgeRebuild
                 case PageShortcutKey.RestoreClosedTab:
                     if (_tabManager.TryReopenClosedTab(out EngineType reopenEngine, out string reopenUrl, out _))
                         _ = _tabManager.CreateTabAsync(reopenEngine, reopenUrl);
+                    break;
+                case PageShortcutKey.NewInPrivateWindow:
+                    _ = OpenInPrivateWindowFromPageKeyAsync();
                     break;
                 // 主窗口无全屏模式，忽略 ToggleFullscreen
                 case PageShortcutKey.SwipeBack:
@@ -3609,7 +3618,8 @@ namespace EdgeRebuild
         {
             if (newEngine == EngineType.WebView2 && !WebView2Runtime.IsAvailable)
             {
-                WebView2Runtime.NotifyMissing();
+                // 显式切换引擎：每次都给出安装提示，避免用户以为点击没反应
+                WebView2Runtime.NotifyMissing(force: true);
                 toolbarControl.SetEngine(EngineType.EdgeHtml);
                 NotificationService.ShowToast("无法切换引擎", "WebView2 运行时未安装");
                 return;

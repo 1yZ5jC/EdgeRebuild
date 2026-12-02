@@ -426,15 +426,18 @@ IE10 与 IE11 的标签入口形态不同：IE10 更接近顶部缩略图/AppBar
 
 - **已落地（2026-12-01，待实测）**：地址栏“…”与命令栏“更多”新增“渲染引擎”子菜单
   （EdgeHTML / WebView2，当前项打勾）、“新建 InPrivate 窗口”和“进入/退出 InPrivate 模式”；
-  标签条“…”也提供“新建 InPrivate 窗口”，Metro 界面获得焦点时 Ctrl+Shift+N 可直接新建。Metro 切换引擎时
+  标签条“…”也提供“新建 InPrivate 窗口”，Metro 界面获得焦点时 Ctrl+Shift+N 可直接新建
+  （地址栏与网页内容内均可，后者经页面快捷键桥）。Metro 切换引擎时
   先建新标签再关旧标签，避免关闭唯一标签时自动补页；当前页 URL 保留、固定状态沿用，
   Metro 主页会按新引擎重新打开，本窗口后续新标签使用新默认引擎。
 - **InPrivate 窗口**：`OpenMetroInPrivateWindowAsync` 复用 Metro 开窗流程，启动时把
   `TabManager.IsInPrivateWindow` 置为 true（不写历史、不存会话、搁置入口禁用），窗口标题
   带 `InPrivate -` 前缀；当前窗口内的“进入/退出 InPrivate 模式”仍是窗口级开关。
 - **WebView2 缺失**：新增 `WebView2Runtime` 探测；未安装 Evergreen Runtime 时
-  `TabManager` 自动回退 EdgeHTML，App 用 `MessageDialog` 弹一次带“下载 WebView2 Runtime”
-  入口的提示。Metro 启动、主窗口工具栏引擎切换、WebView2 标签初始化三条路径均覆盖。
+  `TabManager` 自动回退 EdgeHTML，App 用 `MessageDialog` 弹带“下载 WebView2 Runtime”
+  入口的提示。自动回退路径只提示一次，避免每个新标签都弹窗；用户显式切换引擎时
+  每次都提示，确保点击有明确反馈。Metro 启动、主窗口工具栏引擎切换、WebView2
+  标签初始化三条路径均覆盖。
 - **约束**：Metro 的引擎选择只影响本窗口，不写全局 `DefaultEngine`；InPrivate 菜单状态
   与设置面板双向同步。
 - **风险**：低。探测只读系统运行时，不初始化 WebView2；安装运行时后下次新建 WebView2

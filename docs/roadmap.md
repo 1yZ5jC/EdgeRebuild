@@ -254,9 +254,11 @@
 - [ ] R6-12 Metro 引擎/InPrivate 入口与 WebView2 缺失提示（2026-12-01 实现，待实测）：
       地址栏“…”与命令栏“更多”加入“渲染引擎”子菜单（EdgeHTML/WebView2，当前项打勾）、
       “新建 InPrivate 窗口”和“进入/退出 InPrivate 模式”；标签条“…”也加入“新建 InPrivate 窗口”，
-      Metro 界面获得焦点时 Ctrl+Shift+N 可直接新建。Metro InPrivate 窗口不写历史/会话，标题带 InPrivate 前缀；
+      Metro 界面获得焦点时 Ctrl+Shift+N 可直接新建（地址栏与网页内容内均经快捷键桥生效）。
+      Metro InPrivate 窗口不写历史/会话，标题带 InPrivate 前缀；
       切换引擎时重建当前标签（保留固定状态），并更新本窗口后续新标签默认。
-      新增 WebView2 Runtime 探测：未安装时自动回退 EdgeHTML，App 弹一次带下载入口的提示；
+      新增 WebView2 Runtime 探测：未安装时自动回退 EdgeHTML，App 弹带下载入口的提示；
+      自动回退路径只提示一次，用户显式切换到 WebView2 时每次都给提示；
       覆盖 Metro 启动、主窗口引擎切换与标签初始化路径。
 - [x] R6-13 Metro 网页右键菜单按上下文区分（2026-12-01，用户实测通过）：
       空白处右键仍唤出命令栏；输入框、选区、链接、图片改用与主窗口一致的完整网页菜单，
