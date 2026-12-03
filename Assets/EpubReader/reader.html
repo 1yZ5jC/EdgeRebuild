@@ -6,90 +6,136 @@
 <title>EPUB 阅读器</title>
 <link rel="stylesheet" href="reader.css">
 </head>
-<body>
+<body class="theme-light">
   <div id="topbar">
     <div class="tb-left">
-      <button id="tocBtn" class="tool-btn" title="目录">&#xE8FD;</button>
+      <button id="tocBtn" type="button" class="tool-btn" title="目录" aria-label="目录">&#xE8FD;</button>
       <span id="bookTitle">EPUB 阅读器</span>
     </div>
     <div class="tb-right">
-      <button id="searchBtn" class="tool-btn" title="搜索 (Ctrl+F)">&#xE721;</button>
-      <button id="bookmarkBtn" class="tool-btn" title="书签">&#xE8A4;</button>
-      <button id="ttsBtn" class="tool-btn" title="大声朗读本章">&#xE8BD;</button>
-      <button id="settingsBtn" class="tool-btn" title="设置">&#xE713;</button>
+      <button id="searchBtn" type="button" class="tool-btn" title="搜索 (Ctrl+F)" aria-label="搜索全书">&#xE721;</button>
+      <button id="bookmarkBtn" type="button" class="tool-btn" title="书签" aria-label="书签" aria-pressed="false">&#xE8A4;</button>
+      <button id="ttsBtn" type="button" class="tool-btn" title="大声朗读本章" aria-label="大声朗读本章">&#xE8BD;</button>
+      <button id="settingsBtn" type="button" class="tool-btn" title="阅读设置" aria-label="阅读设置">&#xE713;</button>
       <span class="tb-sep"></span>
-      <button id="prevBtn" class="tool-btn" title="上一页 (←)">&#xE76B;</button>
-      <button id="nextBtn" class="tool-btn" title="下一页 (→)">&#xE76C;</button>
+      <button id="prevBtn" type="button" class="tool-btn" title="上一页 (←)" aria-label="上一页">&#xE76B;</button>
+      <button id="nextBtn" type="button" class="tool-btn" title="下一页 (→)" aria-label="下一页">&#xE76C;</button>
+      <span class="tb-sep"></span>
+      <button id="immersiveBtn" type="button" class="tool-btn" title="沉浸阅读（隐藏阅读栏）" aria-label="沉浸阅读" aria-pressed="false">&#xE740;</button>
     </div>
   </div>
 
-  <div id="tocPanel" class="panel hidden">
-    <div class="panel-title">目录</div>
+  <div id="tocPanel" class="panel hidden" aria-hidden="true">
+    <div class="panel-head">
+      <span class="panel-title">目录</span>
+      <button type="button" class="panel-close" data-close="tocPanel" title="关闭目录" aria-label="关闭目录">&#xE711;</button>
+    </div>
     <div id="tocList"></div>
   </div>
 
-  <div id="searchPanel" class="panel hidden">
-    <div class="panel-title">搜索</div>
-    <input id="searchInput" placeholder="搜索全书…" autocomplete="off">
+  <div id="searchPanel" class="panel hidden" aria-hidden="true">
+    <div class="panel-head">
+      <span class="panel-title">搜索</span>
+      <button type="button" class="panel-close" data-close="searchPanel" title="关闭搜索" aria-label="关闭搜索">&#xE711;</button>
+    </div>
+    <div class="search-box">
+      <input id="searchInput" type="search" placeholder="搜索全书…" autocomplete="off" aria-label="搜索全书">
+      <button id="searchClear" type="button" class="search-clear" title="清空搜索" aria-label="清空搜索">&#xE711;</button>
+    </div>
+    <div class="search-nav">
+      <span id="searchCount" aria-live="polite">输入关键词开始搜索</span>
+      <span class="search-nav-btns">
+        <button id="searchPrev" type="button" class="mini-btn" title="上一处匹配 (Shift+Enter)" aria-label="上一处匹配" disabled>&#xE70E;</button>
+        <button id="searchNext" type="button" class="mini-btn" title="下一处匹配 (Enter)" aria-label="下一处匹配" disabled>&#xE70D;</button>
+      </span>
+    </div>
     <div id="searchResults"></div>
   </div>
 
-  <div id="bookmarksPanel" class="panel hidden">
-    <div class="panel-title">书签</div>
-    <button id="addBookmarkBtn" class="panel-action">添加当前页书签</button>
+  <div id="bookmarksPanel" class="panel hidden" aria-hidden="true">
+    <div class="panel-head">
+      <span class="panel-title">书签</span>
+      <button type="button" class="panel-close" data-close="bookmarksPanel" title="关闭书签" aria-label="关闭书签">&#xE711;</button>
+    </div>
+    <button id="addBookmarkBtn" type="button" class="panel-action">添加当前页书签</button>
     <div id="bookmarksList"></div>
   </div>
 
-  <div id="settingsPanel" class="panel hidden">
-    <div class="panel-title">阅读设置</div>
+  <div id="settingsPanel" class="panel hidden" aria-hidden="true">
+    <div class="panel-head">
+      <span class="panel-title">阅读设置</span>
+      <button type="button" class="panel-close" data-close="settingsPanel" title="关闭设置" aria-label="关闭设置">&#xE711;</button>
+    </div>
     <div class="set-row">
       <span class="set-label">字号</span>
-      <div class="set-opts" id="sizeOpts">
-        <button data-size="85%">小</button>
-        <button data-size="100%">中</button>
-        <button data-size="125%">大</button>
-        <button data-size="150%">特大</button>
+      <div class="set-opts size-opts">
+        <button id="fontMinus" type="button" class="step-btn" title="减小字号" aria-label="减小字号">A&#x2212;</button>
+        <span id="fontSizeValue" class="set-value">100%</span>
+        <button id="fontPlus" type="button" class="step-btn" title="增大字号" aria-label="增大字号">A+</button>
       </div>
     </div>
     <div class="set-row">
       <span class="set-label">字体</span>
       <div class="set-opts" id="fontOpts">
-        <button data-font="serif">衬线</button>
-        <button data-font="sans">无衬线</button>
+        <button type="button" data-font="book" title="使用书籍自带字体">书籍默认</button>
+        <button type="button" data-font="serif">衬线</button>
+        <button type="button" data-font="sans">无衬线</button>
       </div>
     </div>
     <div class="set-row">
       <span class="set-label">行距</span>
       <div class="set-opts" id="lhOpts">
-        <button data-lh="1.4">紧凑</button>
-        <button data-lh="1.6">标准</button>
-        <button data-lh="1.9">宽松</button>
+        <button type="button" data-lh="book">默认</button>
+        <button type="button" data-lh="1.4">紧凑</button>
+        <button type="button" data-lh="1.6">标准</button>
+        <button type="button" data-lh="1.9">宽松</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <span class="set-label">版式</span>
+      <div class="set-opts" id="spreadOpts">
+        <button type="button" data-spread="single">单页</button>
+        <button type="button" data-spread="auto">自动</button>
+        <button type="button" data-spread="double">双页</button>
       </div>
     </div>
     <div class="set-row">
       <span class="set-label">主题</span>
       <div class="set-opts" id="themeOpts">
-        <button data-theme="light" class="theme-swatch swatch-light" title="亮色"></button>
-        <button data-theme="sepia" class="theme-swatch swatch-sepia" title="棕褐"></button>
-        <button data-theme="dark" class="theme-swatch swatch-dark" title="深色"></button>
+        <button type="button" data-theme="light" class="theme-swatch swatch-light" title="亮色" aria-label="亮色"></button>
+        <button type="button" data-theme="sepia" class="theme-swatch swatch-sepia" title="棕褐" aria-label="棕褐"></button>
+        <button type="button" data-theme="gray" class="theme-swatch swatch-gray" title="浅灰" aria-label="浅灰"></button>
+        <button type="button" data-theme="dark" class="theme-swatch swatch-dark" title="深色" aria-label="深色"></button>
       </div>
     </div>
+    <div class="set-row">
+      <span class="set-label">文字间距</span>
+      <div class="set-opts spacing-opts">
+        <button id="spacingToggle" type="button" class="switch" role="switch" aria-checked="false" aria-label="文字间距" title="增加字距和词距，改善阅读流畅度">
+          <span class="switch-knob"></span>
+        </button>
+        <span id="spacingState" class="set-value spacing-state">关</span>
+      </div>
+    </div>
+    <button id="resetSettingsBtn" type="button" class="panel-action reset-action">恢复默认阅读设置</button>
   </div>
 
-  <div id="viewer"></div>
+  <div id="stage">
+    <div id="viewer"></div>
+  </div>
 
-  <div id="gutterLeft" class="gutter" title="上一页"></div>
-  <div id="gutterRight" class="gutter" title="下一页"></div>
-
-  <div id="progressBar" title="拖动跳转">
+  <div id="progressBar" role="slider" tabindex="0" aria-label="阅读进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
     <div id="progressFill"></div>
+    <div id="progressThumb"></div>
   </div>
 
   <div id="statusBar">
-    <span id="statusText">正在打开电子书…</span>
-    <div id="dotsRow"></div>
-    <span id="percentText">0%</span>
+    <span id="statusText" aria-live="polite">正在打开电子书…</span>
+    <div id="dotsRow" role="group" aria-label="章节导航"></div>
+    <span id="percentText" title="全书阅读进度">0%</span>
   </div>
+
+  <button id="immersiveExit" type="button" title="退出沉浸阅读 (Esc)" aria-label="退出沉浸阅读">&#xE711;</button>
 
   <script src="jszip.min.js"></script>
   <script src="epub.min.js"></script>

@@ -1,14 +1,106 @@
-/* EPUB 阅读器：与 PDF 阅读栏一致的 40px 顶栏 + 200px 侧栏 + 24px 状态栏 */
+/* EPUB 阅读器：40px 阅读栏 + 200px 侧栏 + 居中书页 + 24px 状态栏 */
 :root {
   --toolbar-h: 40px;
   --status-h: 24px;
-  --toolbar-fg: #333;
-  --toolbar-muted: #666;
-  --toolbar-line: rgba(160, 160, 160, .55);
+  --panel-w: 200px;
+  --reader-column: 720px;
+
+  --accent: #0078d7;
+  --chrome-fg: #333;
+  --chrome-muted: #666;
+  --chrome-line: rgba(160, 160, 160, .55);
+  --chrome-bg-top: linear-gradient(rgba(255, 255, 255, .72), rgba(242, 242, 242, .62));
+  --chrome-bg-bottom: linear-gradient(rgba(255, 255, 255, .82), rgba(242, 242, 242, .68));
   --hover-bg: #e8e8e8;
   --pressed-bg: #d8d8d8;
-  --accent: #0078d7;
+
+  --panel-bg: #f7f7f7;
+  --panel-fg: #333;
+  --panel-line: #d6d6d6;
+  --panel-hover: #e5f1fb;
+  --input-bg: #fff;
+  --input-fg: #333;
+  --input-border: #c8c8c8;
+
+  --page-bg: #ffffff;
+  --viewer-bg: #e6e6e6;
+  --page-shadow: rgba(0, 0, 0, .22);
+  --empty-fg: #888;
+  --mark-bg: #ffe97a;
+  --mark-fg: #222;
+  --mark-current-bg: #9fd0ff;
 }
+
+body.theme-sepia {
+  --accent: #8a5a2b;
+  --chrome-fg: #5b4636;
+  --chrome-muted: #8a7460;
+  --chrome-line: rgba(140, 116, 86, .45);
+  --chrome-bg-top: linear-gradient(rgba(250, 242, 226, .82), rgba(244, 236, 216, .72));
+  --chrome-bg-bottom: linear-gradient(rgba(250, 243, 230, .9), rgba(240, 230, 208, .78));
+  --hover-bg: #eadfc8;
+  --pressed-bg: #ddcfb4;
+  --panel-bg: #f4ecd8;
+  --panel-fg: #5b4636;
+  --panel-line: #d6c7a8;
+  --panel-hover: #eadfc8;
+  --input-bg: #fffaf0;
+  --input-fg: #5b4636;
+  --input-border: #cbbd9f;
+  --page-bg: #f4ecd8;
+  --viewer-bg: #e2d6bf;
+  --page-shadow: rgba(90, 70, 40, .24);
+  --empty-fg: #8a7a64;
+}
+
+body.theme-gray {
+  --accent: #0067b8;
+  --chrome-fg: #2f2f2f;
+  --chrome-muted: #666;
+  --chrome-line: rgba(120, 120, 120, .5);
+  --chrome-bg-top: linear-gradient(rgba(250, 250, 250, .78), rgba(236, 236, 236, .72));
+  --chrome-bg-bottom: linear-gradient(rgba(248, 248, 248, .88), rgba(232, 232, 232, .78));
+  --hover-bg: #e2e2e2;
+  --pressed-bg: #d2d2d2;
+  --panel-bg: #ececec;
+  --panel-fg: #2f2f2f;
+  --panel-line: #cfcfcf;
+  --panel-hover: #dceaf6;
+  --input-bg: #fafafa;
+  --input-fg: #2f2f2f;
+  --input-border: #bdbdbd;
+  --page-bg: #f2f2f2;
+  --viewer-bg: #d9d9d9;
+  --page-shadow: rgba(0, 0, 0, .2);
+  --empty-fg: #777;
+}
+
+body.theme-dark {
+  --accent: #4da3ff;
+  --chrome-fg: #e6e6e6;
+  --chrome-muted: #a8a8a8;
+  --chrome-line: rgba(255, 255, 255, .16);
+  --chrome-bg-top: linear-gradient(rgba(48, 48, 48, .92), rgba(38, 38, 38, .88));
+  --chrome-bg-bottom: linear-gradient(rgba(44, 44, 44, .94), rgba(34, 34, 34, .9));
+  --hover-bg: #3a3a3a;
+  --pressed-bg: #454545;
+  --panel-bg: #252525;
+  --panel-fg: #e6e6e6;
+  --panel-line: #3a3a3a;
+  --panel-hover: #343434;
+  --input-bg: #1b1b1b;
+  --input-fg: #e6e6e6;
+  --input-border: #555;
+  --page-bg: #1e1e1e;
+  --viewer-bg: #101010;
+  --page-shadow: rgba(0, 0, 0, .55);
+  --empty-fg: #999;
+  --mark-bg: #7a5d00;
+  --mark-fg: #fff;
+  --mark-current-bg: #1f5f9e;
+}
+
+body.reader-both { --reader-column: 1040px; }
 
 html, body {
   margin: 0;
@@ -16,20 +108,26 @@ html, body {
   overflow: hidden;
   font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
   font-size: 13px;
-  color: #333;
+  color: var(--chrome-fg);
+  background: var(--viewer-bg);
 }
 
-/* ---- 40px 阅读栏：左目录/书名，右搜索/书签/朗读/设置/翻页 ---- */
+button {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* ---- 40px 阅读栏：左侧目录/书名，右侧检索/呈现/翻页 ---- */
 #topbar {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   height: var(--toolbar-h);
-  background: linear-gradient(rgba(255, 255, 255, .72), rgba(242, 242, 242, .62));
+  background: var(--chrome-bg-top);
   backdrop-filter: blur(28px) saturate(1.6);
   -webkit-backdrop-filter: blur(28px) saturate(1.6);
-  border-bottom: 1px solid var(--toolbar-line);
+  border-bottom: 1px solid var(--chrome-line);
   display: flex;
   align-items: center;
   padding: 0;
@@ -79,7 +177,7 @@ html, body {
   margin: 0 8px 0 6px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--toolbar-fg);
+  color: var(--chrome-fg);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -95,7 +193,7 @@ html, body {
   background: transparent;
   font-family: "Segoe MDL2 Assets", "Segoe UI Symbol";
   font-size: 15px;
-  color: var(--toolbar-fg);
+  color: var(--chrome-fg);
   cursor: pointer;
   border-radius: 2px;
   line-height: 30px;
@@ -105,14 +203,28 @@ html, body {
 
 .tool-btn:hover {
   background: var(--hover-bg);
-  border-color: #c4c4c4;
+  border-color: var(--chrome-line);
 }
 
 .tool-btn:active,
 .tool-btn.active {
   background: var(--pressed-bg);
-  border-color: #a8a8a8;
-  color: #1a1a1a;
+  border-color: var(--chrome-line);
+  color: var(--chrome-fg);
+}
+
+.tool-btn:focus,
+.panel-close:focus,
+.panel-action:focus,
+.mini-btn:focus,
+.step-btn:focus,
+.toc-item:focus,
+.search-result:focus,
+.bookmark-row:focus,
+.set-opts button:focus,
+.switch:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 #bookmarkBtn.active { color: var(--accent); }
@@ -120,70 +232,278 @@ html, body {
 .tb-sep {
   width: 1px;
   height: 22px;
-  background: var(--toolbar-line);
+  background: var(--chrome-line);
   margin: 0 6px;
   flex: none;
 }
 
-/* ---- 左侧面板（目录/搜索/书签/设置共用，与 PDF 侧栏一致） ---- */
+/* ---- 左侧面板（目录/搜索/书签/设置共用） ---- */
 .panel {
   position: fixed;
   top: var(--toolbar-h);
   left: 0;
   bottom: calc(var(--status-h) + 2px);
-  width: 200px;
-  background: #f7f7f7;
-  border-right: 1px solid #d6d6d6;
+  width: var(--panel-w);
+  background: var(--panel-bg);
+  color: var(--panel-fg);
+  border-right: 1px solid var(--panel-line);
   overflow-y: auto;
   z-index: 15;
+  box-sizing: border-box;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 4px 12px;
 }
 
 .panel-title {
-  padding: 8px 12px 4px;
   font-size: 13px;
   font-weight: 600;
-  color: #333;
+  color: var(--panel-fg);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.panel-close {
+  width: 28px;
+  height: 26px;
+  flex: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--panel-fg);
+  font-family: "Segoe MDL2 Assets", "Segoe UI Symbol";
+  font-size: 12px;
+  line-height: 24px;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.panel-close:hover { background: var(--panel-hover); }
 
 #tocList, #bookmarksList, #searchResults { padding: 0 4px 8px; }
 
+/* ---- 目录 ---- */
 #tocList ul {
   list-style: none;
   margin: 0;
-  padding-left: 14px;
+  padding: 0;
 }
 
 #tocList li {
-  padding: 3px 8px;
-  cursor: pointer;
-  color: #333;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-#tocList li:hover { background: #e5f1fb; }
-#tocList li.active { color: var(--accent); }
+.toc-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--panel-fg);
+  font-size: 13px;
+  line-height: 1.38;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  border-radius: 2px;
+}
+
+.toc-item:hover { background: var(--panel-hover); }
+
+.toc-item.active {
+  color: var(--accent);
+  background: var(--panel-hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.toc-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.toc-pct {
+  flex: none;
+  margin-left: 6px;
+  margin-top: 1px;
+  color: var(--chrome-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.toc-item.active .toc-pct { color: var(--accent); }
 
 /* ---- 搜索面板 ---- */
+.search-box {
+  display: flex;
+  align-items: center;
+  margin: 0 8px 6px;
+}
+
 #searchInput {
-  width: calc(100% - 16px);
-  margin: 0 8px 8px;
-  padding: 6px 8px;
-  border: 1px solid #c8c8c8;
-  border-radius: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--input-fg);
+  border-radius: 2px 0 0 2px;
   font-size: 13px;
   outline: none;
   box-sizing: border-box;
 }
+
 #searchInput:focus { border-color: var(--accent); }
 
-.search-result { padding: 6px 8px; cursor: pointer; }
-.search-result:hover { background: #e5f1fb; }
-.search-label { font-weight: 600; font-size: 12px; color: var(--accent); }
-.search-snippet { font-size: 12px; color: #555; margin-top: 2px; line-height: 1.4; }
+#searchInput::-ms-clear,
+#searchInput::-ms-reveal { display: none; }
 
-.empty-tip { padding: 12px 8px; color: #888; font-size: 12px; text-align: center; }
+#searchInput::-webkit-search-cancel-button,
+#searchInput::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.search-clear {
+  width: 26px;
+  height: 28px;
+  flex: none;
+  border: 1px solid var(--input-border);
+  border-left: 0;
+  background: var(--input-bg);
+  color: var(--chrome-muted);
+  font-family: "Segoe MDL2 Assets", "Segoe UI Symbol";
+  font-size: 11px;
+  cursor: pointer;
+  border-radius: 0 2px 2px 0;
+  padding: 0;
+}
+
+.search-clear:hover { color: var(--accent); }
+
+.search-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 6px;
+  min-height: 24px;
+  box-sizing: border-box;
+}
+
+#searchCount {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--chrome-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-nav-btns {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: 4px;
+}
+
+.mini-btn {
+  width: 24px;
+  height: 22px;
+  margin-left: 2px;
+  padding: 0;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--panel-fg);
+  font-family: "Segoe MDL2 Assets", "Segoe UI Symbol";
+  font-size: 10px;
+  line-height: 20px;
+  text-align: center;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.mini-btn:hover:enabled { border-color: var(--accent); color: var(--accent); }
+.mini-btn:disabled { opacity: .4; cursor: default; }
+
+.search-result {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--panel-fg);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  border-radius: 2px;
+}
+
+.search-result:hover { background: var(--panel-hover); }
+
+.search-result.active {
+  background: var(--panel-hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.search-result.chapter-start {
+  margin-top: 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--panel-line);
+}
+
+#searchResults .search-result:first-child {
+  margin-top: 0;
+  padding-top: 6px;
+  border-top: 0;
+}
+
+.search-label {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--accent);
+  line-height: 1.35;
+}
+
+.search-count {
+  font-weight: normal;
+  color: var(--chrome-muted);
+}
+
+.search-snippet {
+  font-size: 12px;
+  color: var(--panel-fg);
+  margin-top: 2px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.search-snippet + .search-snippet { margin-top: 3px; }
+
+.search-snippet mark {
+  background: var(--mark-bg);
+  color: var(--mark-fg);
+  padding: 0;
+}
+
+.empty-tip {
+  padding: 12px 8px;
+  color: var(--empty-fg);
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.5;
+}
 
 /* ---- 书签面板 ---- */
 .panel-action {
@@ -191,13 +511,14 @@ html, body {
   width: calc(100% - 16px);
   margin: 0 8px 8px;
   padding: 6px 0;
-  border: 1px solid #c8c8c8;
-  background: #fff;
-  color: #333;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--input-fg);
   font-size: 12px;
   border-radius: 2px;
   cursor: pointer;
 }
+
 .panel-action:hover { border-color: var(--accent); color: var(--accent); }
 
 .bookmark-row {
@@ -206,132 +527,250 @@ html, body {
   justify-content: space-between;
   padding: 6px 8px;
   cursor: pointer;
+  border-radius: 2px;
 }
-.bookmark-row:hover { background: #e5f1fb; }
+
+.bookmark-row:hover { background: var(--panel-hover); }
 .bookmark-info { min-width: 0; margin-right: 8px; }
+
 .bookmark-label {
   font-size: 13px;
-  color: #333;
+  color: var(--panel-fg);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.bookmark-sub { font-size: 11px; color: #888; margin-top: 2px; }
+
+.bookmark-sub {
+  font-size: 11px;
+  color: var(--chrome-muted);
+  margin-top: 2px;
+}
+
 .bookmark-del {
-  border: 1px solid #c8c8c8;
-  background: #fff;
-  color: #666;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--chrome-muted);
   font-size: 11px;
   border-radius: 2px;
   padding: 2px 8px;
   cursor: pointer;
   flex: none;
 }
+
 .bookmark-del:hover { border-color: #e81123; color: #e81123; }
 
 /* ---- 设置面板 ---- */
 .set-row {
   display: flex;
   align-items: center;
-  padding: 8px 12px;
-  border-bottom: 1px solid #e6e6e6;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--panel-line);
 }
-.set-label { width: 40px; color: #555; font-size: 13px; flex: none; }
-.set-opts { display: flex; flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
+
+.set-label {
+  width: 54px;
+  color: var(--chrome-muted);
+  font-size: 12px;
+  flex: none;
+}
+
+.set-opts {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
 .set-opts button {
-  padding: 4px 10px;
-  margin: 3px 6px 3px 0;
-  border: 1px solid #c8c8c8;
-  background: #fff;
-  color: #333;
+  padding: 4px 7px;
+  margin: 3px 5px 3px 0;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--input-fg);
   font-size: 12px;
   border-radius: 2px;
   cursor: pointer;
 }
+
 .set-opts button:hover { border-color: var(--accent); color: var(--accent); }
 .set-opts button.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
 
+.size-opts { flex-wrap: nowrap; }
+.step-btn { width: 34px; text-align: center; flex: none; }
+.set-value {
+  min-width: 44px;
+  text-align: center;
+  color: var(--input-fg);
+  font-size: 12px;
+  flex: none;
+}
+
 .theme-swatch {
-  width: 26px !important;
-  height: 26px !important;
+  width: 24px !important;
+  height: 24px !important;
   padding: 0 !important;
   margin: 0 6px 0 0 !important;
   border-radius: 50% !important;
   border: 1px solid rgba(0, 0, 0, .25) !important;
   background-image: none !important;
 }
-/* 选中：蓝色外圈 + 内部保持主题色（不被 .set-opts button.sel 的蓝底覆盖） */
+
 .theme-swatch.sel {
-  box-shadow: 0 0 0 2px var(--accent), 0 0 0 1px #fff;
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 1px var(--panel-bg);
   transform: scale(1.2);
 }
+
 .swatch-light, .swatch-light.sel { background: #ffffff !important; }
 .swatch-sepia, .swatch-sepia.sel { background: #f4ecd8 !important; }
+.swatch-gray, .swatch-gray.sel { background: #f2f2f2 !important; }
 .swatch-dark, .swatch-dark.sel { background: #1e1e1e !important; }
 
-/* ---- 阅读区 ---- */
-#viewer {
+.spacing-opts { flex-wrap: nowrap; }
+
+.switch {
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  margin: 0 8px 0 0;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  background: var(--input-bg);
+  position: relative;
+  cursor: pointer;
+  flex: none;
+}
+
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--chrome-muted);
+}
+
+.switch.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.switch.on .switch-knob {
+  left: 18px;
+  background: #fff;
+}
+
+.spacing-state { min-width: 20px; text-align: left; }
+.reset-action { margin-top: 10px; }
+
+/* ---- 居中书页 ---- */
+#stage {
   position: fixed;
   top: var(--toolbar-h);
   left: 0;
   right: 0;
   bottom: calc(var(--status-h) + 2px);
-  background: #e6e6e6;
+  background: var(--viewer-bg);
+  display: flex;
+  justify-content: center;
   overflow: hidden;
   z-index: 0;
 }
 
-.panel:not(.hidden) ~ #viewer { left: 200px; }
+.panel:not(.hidden) ~ #stage { left: var(--panel-w); }
 
-#viewer .epub-view iframe { box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+#viewer {
+  position: relative;
+  width: 100%;
+  max-width: var(--reader-column);
+  height: 100%;
+  background: var(--page-bg);
+  box-shadow: 0 2px 14px var(--page-shadow);
+  overflow: hidden;
+}
 
-/* ---- 底部进度：压成状态栏顶部的 2px 线，扩大拖动命中区 ---- */
+#viewer .epub-view iframe { box-shadow: 0 0 1px var(--page-shadow); }
+
+/* ---- 底部进度：状态栏顶部 2px 线 + 悬停滑块 ---- */
 #progressBar {
   position: fixed;
   left: 0;
   right: 0;
   bottom: var(--status-h);
   height: 2px;
-  background: rgba(180, 180, 180, .45);
+  background: rgba(150, 150, 150, .45);
   cursor: pointer;
   z-index: 26;
+  -ms-touch-action: none;
+  touch-action: none;
 }
+
 #progressBar::before {
   content: "";
   position: absolute;
-  top: -6px;
-  bottom: -2px;
+  top: -8px;
+  bottom: -4px;
   left: 0;
   right: 0;
 }
+
+#progressBar:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
 #progressFill {
   height: 100%;
   width: 0;
   background: var(--accent);
 }
 
-/* ---- 状态栏：左侧状态、中部章节圆点、右侧百分比 ---- */
+#progressThumb {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1px solid var(--page-bg);
+  box-shadow: 0 1px 3px var(--page-shadow);
+  opacity: 0;
+  pointer-events: none;
+}
+
+#progressBar:hover #progressThumb,
+#progressBar:focus #progressThumb,
+#progressBar.dragging #progressThumb {
+  opacity: 1;
+}
+
+/* ---- 状态栏：左侧章节、中部章节圆点、右侧百分比 ---- */
 #statusBar {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   height: var(--status-h);
-  background: linear-gradient(rgba(255, 255, 255, .82), rgba(242, 242, 242, .68));
+  background: var(--chrome-bg-bottom);
   backdrop-filter: blur(24px) saturate(1.6);
   -webkit-backdrop-filter: blur(24px) saturate(1.6);
   display: flex;
   align-items: center;
   padding: 0 10px;
   font-size: 12px;
-  color: #333;
+  color: var(--chrome-fg);
   z-index: 25;
   user-select: none;
   -ms-user-select: none;
+  box-sizing: border-box;
 }
 
 #statusText {
-  flex: 0 1 auto;
+  flex: 0 1 36%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -354,13 +793,14 @@ html, body {
   height: 7px;
   margin: 0 2px;
   border-radius: 50%;
-  border: 1px solid #999;
-  background: #ddd;
+  border: 1px solid var(--chrome-muted);
+  background: transparent;
   cursor: pointer;
   padding: 0;
   flex: 0 0 auto;
 }
-.chapter-dot:hover { background: #b8d6fb; }
+
+.chapter-dot:hover { background: var(--panel-hover); }
 .chapter-dot.active { background: var(--accent); border-color: var(--accent); }
 
 #percentText {
@@ -370,23 +810,46 @@ html, body {
   flex: none;
 }
 
+/* ---- 沉浸阅读 ---- */
+#immersiveExit {
+  display: none;
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  z-index: 40;
+  border: 1px solid var(--chrome-line);
+  border-radius: 2px;
+  background: var(--panel-bg);
+  color: var(--chrome-fg);
+  font-family: "Segoe MDL2 Assets", "Segoe UI Symbol";
+  font-size: 12px;
+  line-height: 30px;
+  text-align: center;
+  cursor: pointer;
+  opacity: .38;
+}
+
+#immersiveExit:hover,
+#immersiveExit:focus { opacity: 1; }
+
+body.immersive #topbar,
+body.immersive #statusBar,
+body.immersive #progressBar { display: none; }
+
+body.immersive #stage { top: 0; bottom: 0; }
+body.immersive .panel { top: 0; bottom: 0; }
+body.immersive #immersiveExit { display: block; }
+
 /* 窄窗口隐藏圆点，避免挤压状态文字 */
 @media (max-width: 640px) {
   #dotsRow { display: none; }
 }
 
-/* ---- 点击页边翻页（旧版 Edge gutter 交互） ---- */
-.gutter {
-  position: fixed;
-  top: var(--toolbar-h);
-  bottom: calc(var(--status-h) + 2px);
-  width: 8%;
-  min-width: 40px;
-  z-index: 12;
-  cursor: pointer;
+@media (max-width: 720px) {
+  #bookTitle { display: none; }
 }
-#gutterLeft { left: 0; }
-#gutterRight { right: 0; }
-.gutter:hover { background: rgba(0, 120, 215, .06); }
 
 .hidden { display: none !important; }
