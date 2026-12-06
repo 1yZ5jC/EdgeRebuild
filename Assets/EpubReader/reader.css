@@ -2,10 +2,11 @@
 :root {
   --toolbar-h: 40px;
   --status-h: 24px;
-  --panel-w: 200px;
+  --panel-w: 320px;
   --reader-column: 720px;
 
   --accent: #0078d7;
+  --accent-fg: #ffffff;
   --chrome-fg: #333;
   --chrome-muted: #666;
   --chrome-line: rgba(160, 160, 160, .55);
@@ -14,17 +15,22 @@
   --hover-bg: #e8e8e8;
   --pressed-bg: #d8d8d8;
 
-  --panel-bg: #f7f7f7;
+  --panel-bg: #ffffff;
   --panel-fg: #333;
-  --panel-line: #d6d6d6;
-  --panel-hover: #e5f1fb;
-  --input-bg: #fff;
+  --panel-line: #e0e0e0;
+  --panel-hover: #f2f2f2;
+  --panel-active-bg: #cce8ff;
+  --panel-shadow: 2px 0 12px rgba(0, 0, 0, .1);
+  --input-bg: #ffffff;
   --input-fg: #333;
   --input-border: #c8c8c8;
 
   --page-bg: #ffffff;
   --viewer-bg: #e6e6e6;
   --page-shadow: rgba(0, 0, 0, .22);
+  --switch-off-bg: #e8e8e8;
+  --switch-off-border: #9a9a9a;
+  --switch-knob: #5f5f5f;
   --empty-fg: #888;
   --mark-bg: #ffe97a;
   --mark-fg: #222;
@@ -40,16 +46,21 @@ body.theme-sepia {
   --chrome-bg-bottom: linear-gradient(rgba(250, 243, 230, .9), rgba(240, 230, 208, .78));
   --hover-bg: #eadfc8;
   --pressed-bg: #ddcfb4;
-  --panel-bg: #f4ecd8;
+  --panel-bg: #fbf4e4;
   --panel-fg: #5b4636;
-  --panel-line: #d6c7a8;
-  --panel-hover: #eadfc8;
+  --panel-line: #e2d5b9;
+  --panel-hover: #f0e6cf;
+  --panel-active-bg: #e7d7b4;
+  --panel-shadow: 2px 0 12px rgba(90, 70, 40, .14);
   --input-bg: #fffaf0;
   --input-fg: #5b4636;
   --input-border: #cbbd9f;
   --page-bg: #f4ecd8;
   --viewer-bg: #e2d6bf;
   --page-shadow: rgba(90, 70, 40, .24);
+  --switch-off-bg: #eadfc8;
+  --switch-off-border: #a8977a;
+  --switch-knob: #7a6553;
   --empty-fg: #8a7a64;
 }
 
@@ -62,21 +73,27 @@ body.theme-gray {
   --chrome-bg-bottom: linear-gradient(rgba(248, 248, 248, .88), rgba(232, 232, 232, .78));
   --hover-bg: #e2e2e2;
   --pressed-bg: #d2d2d2;
-  --panel-bg: #ececec;
+  --panel-bg: #f7f7f7;
   --panel-fg: #2f2f2f;
-  --panel-line: #cfcfcf;
-  --panel-hover: #dceaf6;
-  --input-bg: #fafafa;
+  --panel-line: #dcdcdc;
+  --panel-hover: #e8e8e8;
+  --panel-active-bg: #cfe3f5;
+  --panel-shadow: 2px 0 12px rgba(0, 0, 0, .1);
+  --input-bg: #ffffff;
   --input-fg: #2f2f2f;
   --input-border: #bdbdbd;
   --page-bg: #f2f2f2;
   --viewer-bg: #d9d9d9;
   --page-shadow: rgba(0, 0, 0, .2);
+  --switch-off-bg: #e0e0e0;
+  --switch-off-border: #999999;
+  --switch-knob: #555555;
   --empty-fg: #777;
 }
 
 body.theme-dark {
   --accent: #4da3ff;
+  --accent-fg: #0b1a2a;
   --chrome-fg: #e6e6e6;
   --chrome-muted: #a8a8a8;
   --chrome-line: rgba(255, 255, 255, .16);
@@ -88,12 +105,17 @@ body.theme-dark {
   --panel-fg: #e6e6e6;
   --panel-line: #3a3a3a;
   --panel-hover: #343434;
+  --panel-active-bg: #1f3a55;
+  --panel-shadow: 2px 0 14px rgba(0, 0, 0, .45);
   --input-bg: #1b1b1b;
   --input-fg: #e6e6e6;
   --input-border: #555;
   --page-bg: #1e1e1e;
   --viewer-bg: #101010;
   --page-shadow: rgba(0, 0, 0, .55);
+  --switch-off-bg: #3a3a3a;
+  --switch-off-border: #777777;
+  --switch-knob: #d0d0d0;
   --empty-fg: #999;
   --mark-bg: #7a5d00;
   --mark-fg: #fff;
@@ -247,6 +269,7 @@ button {
   background: var(--panel-bg);
   color: var(--panel-fg);
   border-right: 1px solid var(--panel-line);
+  box-shadow: var(--panel-shadow);
   overflow-y: auto;
   z-index: 15;
   box-sizing: border-box;
@@ -256,11 +279,11 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 6px 4px 12px;
+  padding: 14px 12px 8px 16px;
 }
 
 .panel-title {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--panel-fg);
   min-width: 0;
@@ -270,22 +293,25 @@ button {
 }
 
 .panel-close {
-  width: 28px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   flex: none;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--panel-fg);
+  color: var(--chrome-muted);
   font-family: "Segoe MDL2 Assets", "Segoe UI Symbol";
   font-size: 12px;
-  line-height: 24px;
+  line-height: 28px;
   cursor: pointer;
   border-radius: 2px;
 }
 
-.panel-close:hover { background: var(--panel-hover); }
+.panel-close:hover {
+  background: var(--panel-hover);
+  color: var(--panel-fg);
+}
 
-#tocList, #bookmarksList, #searchResults { padding: 0 4px 8px; }
+#tocList, #bookmarksList, #searchResults { padding: 0 10px 16px; }
 
 /* ---- 目录 ---- */
 #tocList ul {
@@ -305,12 +331,13 @@ button {
   align-items: flex-start;
   justify-content: space-between;
   width: 100%;
-  padding: 4px 8px;
+  min-height: 36px;
+  padding: 8px 10px;
   border: 0;
   background: transparent;
   color: var(--panel-fg);
   font-size: 13px;
-  line-height: 1.38;
+  line-height: 1.4;
   text-align: left;
   cursor: pointer;
   box-sizing: border-box;
@@ -320,9 +347,8 @@ button {
 .toc-item:hover { background: var(--panel-hover); }
 
 .toc-item.active {
-  color: var(--accent);
-  background: var(--panel-hover);
-  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--panel-fg);
+  background: var(--panel-active-bg);
 }
 
 .toc-label {
@@ -333,27 +359,27 @@ button {
 
 .toc-pct {
   flex: none;
-  margin-left: 6px;
+  margin-left: 8px;
   margin-top: 1px;
   color: var(--chrome-muted);
   font-size: 11px;
   white-space: nowrap;
 }
 
-.toc-item.active .toc-pct { color: var(--accent); }
+.toc-item.active .toc-pct { color: var(--panel-fg); }
 
 /* ---- 搜索面板 ---- */
 .search-box {
   display: flex;
   align-items: center;
-  margin: 0 8px 6px;
+  margin: 0 16px 8px;
 }
 
 #searchInput {
   flex: 1 1 auto;
   min-width: 0;
-  height: 28px;
-  padding: 0 7px;
+  height: 32px;
+  padding: 0 9px;
   border: 1px solid var(--input-border);
   background: var(--input-bg);
   color: var(--input-fg);
@@ -376,8 +402,8 @@ button {
 }
 
 .search-clear {
-  width: 26px;
-  height: 28px;
+  width: 30px;
+  height: 32px;
   flex: none;
   border: 1px solid var(--input-border);
   border-left: 0;
@@ -396,8 +422,8 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 8px 6px;
-  min-height: 24px;
+  padding: 0 16px 10px;
+  min-height: 28px;
   box-sizing: border-box;
 }
 
@@ -419,16 +445,16 @@ button {
 }
 
 .mini-btn {
-  width: 24px;
-  height: 22px;
-  margin-left: 2px;
+  width: 26px;
+  height: 24px;
+  margin-left: 3px;
   padding: 0;
   border: 1px solid var(--input-border);
   background: var(--input-bg);
   color: var(--panel-fg);
   font-family: "Segoe MDL2 Assets", "Segoe UI Symbol";
   font-size: 10px;
-  line-height: 20px;
+  line-height: 22px;
   text-align: center;
   cursor: pointer;
   border-radius: 2px;
@@ -440,7 +466,7 @@ button {
 .search-result {
   display: block;
   width: 100%;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border: 0;
   background: transparent;
   color: var(--panel-fg);
@@ -453,8 +479,7 @@ button {
 .search-result:hover { background: var(--panel-hover); }
 
 .search-result.active {
-  background: var(--panel-hover);
-  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--panel-active-bg);
 }
 
 .search-result.chapter-start {
@@ -508,9 +533,9 @@ button {
 /* ---- 书签面板 ---- */
 .panel-action {
   display: block;
-  width: calc(100% - 16px);
-  margin: 0 8px 8px;
-  padding: 6px 0;
+  width: calc(100% - 32px);
+  margin: 0 16px 10px;
+  padding: 7px 0;
   border: 1px solid var(--input-border);
   background: var(--input-bg);
   color: var(--input-fg);
@@ -521,20 +546,69 @@ button {
 
 .panel-action:hover { border-color: var(--accent); color: var(--accent); }
 
-.bookmark-row {
+.bookmark-add {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 6px 8px;
-  cursor: pointer;
+  width: calc(100% - 20px);
+  margin: 0 10px 6px;
+  padding: 8px 10px;
+  border: 0;
   border-radius: 2px;
+  background: transparent;
+  color: var(--chrome-muted);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
 }
 
-.bookmark-row:hover { background: var(--panel-hover); }
-.bookmark-info { min-width: 0; margin-right: 8px; }
+.bookmark-add:hover {
+  background: var(--panel-hover);
+  color: var(--panel-fg);
+}
+
+.bookmark-add-icon {
+  width: 20px;
+  flex: none;
+  margin-right: 6px;
+  font-family: "Segoe MDL2 Assets", "Segoe UI Symbol";
+  font-size: 14px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.bookmark-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 7px 8px 7px 10px;
+  cursor: pointer;
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+.bookmark-row:hover,
+.bookmark-row.active { background: var(--panel-active-bg); }
+
+.bookmark-row:focus { outline-offset: -2px; }
+
+.bookmark-icon {
+  width: 18px;
+  flex: none;
+  margin: 2px 8px 0 0;
+  color: var(--accent);
+  font-family: "Segoe MDL2 Assets", "Segoe UI Symbol";
+  font-size: 14px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.bookmark-info { flex: 1 1 auto; min-width: 0; margin-right: 8px; }
 
 .bookmark-label {
   font-size: 13px;
+  font-weight: 600;
   color: var(--panel-fg);
   white-space: nowrap;
   overflow: hidden;
@@ -547,45 +621,82 @@ button {
   margin-top: 2px;
 }
 
-.bookmark-del {
-  border: 1px solid var(--input-border);
-  background: var(--input-bg);
+.bookmark-pct {
+  flex: none;
+  margin-top: 1px;
   color: var(--chrome-muted);
   font-size: 11px;
-  border-radius: 2px;
-  padding: 2px 8px;
-  cursor: pointer;
-  flex: none;
 }
 
-.bookmark-del:hover { border-color: #e81123; color: #e81123; }
+.bookmark-del {
+  width: 24px;
+  height: 24px;
+  margin: -3px -2px 0 4px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--chrome-muted);
+  font-family: "Segoe MDL2 Assets", "Segoe UI Symbol";
+  font-size: 10px;
+  line-height: 22px;
+  text-align: center;
+  border-radius: 2px;
+  cursor: pointer;
+  flex: none;
+  opacity: .3;
+}
+
+.bookmark-row:hover .bookmark-del,
+.bookmark-row:focus .bookmark-del,
+.bookmark-del:focus { opacity: 1; }
+
+.bookmark-del:hover { background: var(--input-bg); color: #e81123; }
+
+.bookmark-empty {
+  padding: 88px 20px 20px;
+  color: var(--empty-fg);
+  text-align: center;
+}
+
+.bookmark-empty-icon {
+  display: block;
+  margin-bottom: 14px;
+  font-family: "Segoe MDL2 Assets", "Segoe UI Symbol";
+  font-size: 44px;
+  line-height: 48px;
+  color: var(--input-border);
+}
+
+.bookmark-empty-text {
+  font-size: 12px;
+  line-height: 1.6;
+}
 
 /* ---- 设置面板 ---- */
-.set-row {
-  display: flex;
-  align-items: center;
-  padding: 7px 10px;
+.set-group {
+  padding: 10px 16px 12px;
   border-bottom: 1px solid var(--panel-line);
 }
 
 .set-label {
-  width: 54px;
-  color: var(--chrome-muted);
+  display: block;
+  margin-bottom: 7px;
+  color: var(--panel-fg);
   font-size: 12px;
-  flex: none;
+  font-weight: 600;
 }
 
 .set-opts {
   display: flex;
-  flex: 1 1 auto;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
 }
 
 .set-opts button {
-  padding: 4px 7px;
-  margin: 3px 5px 3px 0;
+  min-height: 28px;
+  padding: 4px 10px;
+  margin: 0 6px 6px 0;
   border: 1px solid var(--input-border);
   background: var(--input-bg);
   color: var(--input-fg);
@@ -595,61 +706,109 @@ button {
 }
 
 .set-opts button:hover { border-color: var(--accent); color: var(--accent); }
-.set-opts button.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+.set-opts button.sel { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 
 .size-opts { flex-wrap: nowrap; }
-.step-btn { width: 34px; text-align: center; flex: none; }
+.step-btn { width: 34px; padding: 4px 0; text-align: center; flex: none; }
 .set-value {
+  flex: 1 1 auto;
   min-width: 44px;
   text-align: center;
   color: var(--input-fg);
   font-size: 12px;
-  flex: none;
 }
 
+.set-select {
+  display: block;
+  width: 100%;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--input-fg);
+  font-family: inherit;
+  font-size: 12px;
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+.set-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.theme-swatches { flex-wrap: nowrap; }
+
 .theme-swatch {
-  width: 24px !important;
-  height: 24px !important;
+  width: 40px !important;
+  height: 38px !important;
   padding: 0 !important;
-  margin: 0 6px 0 0 !important;
-  border-radius: 50% !important;
-  border: 1px solid rgba(0, 0, 0, .25) !important;
+  margin: 0 8px 0 0 !important;
+  border: 1px solid rgba(0, 0, 0, .28) !important;
+  border-radius: 2px !important;
   background-image: none !important;
+  font-family: Georgia, "Times New Roman", serif !important;
+  font-size: 15px !important;
+  line-height: 36px !important;
+  text-align: center;
 }
 
 .theme-swatch.sel {
-  box-shadow: 0 0 0 2px var(--accent), 0 0 0 1px var(--panel-bg);
-  transform: scale(1.2);
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
-.swatch-light, .swatch-light.sel { background: #ffffff !important; }
-.swatch-sepia, .swatch-sepia.sel { background: #f4ecd8 !important; }
-.swatch-gray, .swatch-gray.sel { background: #f2f2f2 !important; }
-.swatch-dark, .swatch-dark.sel { background: #1e1e1e !important; }
+/* EdgeHTML 的 outline 不跟随圆角，这里改用贴合的 box-shadow 焦点环 */
+.set-opts button.theme-swatch:focus,
+.switch:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--accent);
+}
 
-.spacing-opts { flex-wrap: nowrap; }
+.swatch-light { background: #ffffff !important; color: #333 !important; }
+.swatch-sepia { background: #f4ecd8 !important; color: #5b4636 !important; }
+.swatch-gray { background: #f2f2f2 !important; color: #333 !important; }
+.swatch-dark { background: #1e1e1e !important; color: #f0f0f0 !important; }
+
+.spacing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.spacing-head .set-label { margin-bottom: 0; }
+
+.spacing-opts {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+}
 
 .switch {
   width: 36px;
-  height: 20px;
+  height: 18px;
   padding: 0;
-  margin: 0 8px 0 0;
-  border: 1px solid var(--input-border);
-  border-radius: 10px;
-  background: var(--input-bg);
+  margin: 0 10px 0 0;
+  border: 1px solid var(--switch-off-border);
+  border-radius: 9px;
+  background: var(--switch-off-bg);
   position: relative;
   cursor: pointer;
   flex: none;
+  transition: background-color .15s ease, border-color .15s ease;
 }
 
 .switch-knob {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: var(--chrome-muted);
+  background: var(--switch-knob);
+  transition: left .15s ease, background-color .15s ease;
 }
 
 .switch.on {
@@ -658,12 +817,40 @@ button {
 }
 
 .switch.on .switch-knob {
-  left: 18px;
+  left: 20px;
   background: #fff;
 }
 
-.spacing-state { min-width: 20px; text-align: left; }
-.reset-action { margin-top: 10px; }
+.spacing-state {
+  min-width: 20px;
+  color: var(--chrome-muted);
+  font-size: 11px;
+  text-align: right;
+}
+
+.set-hint {
+  color: var(--chrome-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.reset-action {
+  display: block;
+  width: auto;
+  margin: 12px 16px 16px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  text-align: left;
+}
+
+.reset-action:hover {
+  border: 0;
+  color: var(--accent);
+  text-decoration: underline;
+}
 
 /* ---- 居中书页 ---- */
 #stage {

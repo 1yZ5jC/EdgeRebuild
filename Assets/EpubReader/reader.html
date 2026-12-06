@@ -14,7 +14,7 @@
     </div>
     <div class="tb-right">
       <button id="searchBtn" type="button" class="tool-btn" title="搜索 (Ctrl+F)" aria-label="搜索全书">&#xE721;</button>
-      <button id="bookmarkBtn" type="button" class="tool-btn" title="书签" aria-label="书签" aria-pressed="false">&#xE8A4;</button>
+      <button id="bookmarkBtn" type="button" class="tool-btn" title="书签" aria-label="书签" aria-pressed="false">&#xE8A5;</button>
       <button id="ttsBtn" type="button" class="tool-btn" title="大声朗读本章" aria-label="大声朗读本章">&#xE8BD;</button>
       <button id="settingsBtn" type="button" class="tool-btn" title="阅读设置" aria-label="阅读设置">&#xE713;</button>
       <span class="tb-sep"></span>
@@ -57,7 +57,10 @@
       <span class="panel-title">书签</span>
       <button type="button" class="panel-close" data-close="bookmarksPanel" title="关闭书签" aria-label="关闭书签">&#xE711;</button>
     </div>
-    <button id="addBookmarkBtn" type="button" class="panel-action">添加当前页书签</button>
+    <button id="addBookmarkBtn" type="button" class="panel-action bookmark-add">
+      <span class="bookmark-add-icon" aria-hidden="true">&#xE710;</span>
+      <span>添加书签</span>
+    </button>
     <div id="bookmarksList"></div>
   </div>
 
@@ -66,23 +69,32 @@
       <span class="panel-title">阅读设置</span>
       <button type="button" class="panel-close" data-close="settingsPanel" title="关闭设置" aria-label="关闭设置">&#xE711;</button>
     </div>
-    <div class="set-row">
-      <span class="set-label">字号</span>
+    <div class="set-group">
+      <span class="set-label">文本大小</span>
       <div class="set-opts size-opts">
         <button id="fontMinus" type="button" class="step-btn" title="减小字号" aria-label="减小字号">A&#x2212;</button>
         <span id="fontSizeValue" class="set-value">100%</span>
         <button id="fontPlus" type="button" class="step-btn" title="增大字号" aria-label="增大字号">A+</button>
       </div>
     </div>
-    <div class="set-row">
-      <span class="set-label">字体</span>
-      <div class="set-opts" id="fontOpts">
-        <button type="button" data-font="book" title="使用书籍自带字体">书籍默认</button>
-        <button type="button" data-font="serif">衬线</button>
-        <button type="button" data-font="sans">无衬线</button>
+    <div class="set-group">
+      <label class="set-label" for="fontSelect">字体样式</label>
+      <select id="fontSelect" class="set-select">
+        <option value="book">书籍默认字体</option>
+        <option value="serif">衬线</option>
+        <option value="sans">无衬线</option>
+      </select>
+    </div>
+    <div class="set-group">
+      <span class="set-label">页面主题</span>
+      <div class="set-opts theme-swatches" id="themeOpts">
+        <button type="button" data-theme="light" class="theme-swatch swatch-light" title="亮色" aria-label="亮色">Aa</button>
+        <button type="button" data-theme="sepia" class="theme-swatch swatch-sepia" title="棕褐" aria-label="棕褐">Aa</button>
+        <button type="button" data-theme="gray" class="theme-swatch swatch-gray" title="浅灰" aria-label="浅灰">Aa</button>
+        <button type="button" data-theme="dark" class="theme-swatch swatch-dark" title="深色" aria-label="深色">Aa</button>
       </div>
     </div>
-    <div class="set-row">
+    <div class="set-group">
       <span class="set-label">行距</span>
       <div class="set-opts" id="lhOpts">
         <button type="button" data-lh="book">默认</button>
@@ -91,7 +103,7 @@
         <button type="button" data-lh="1.9">宽松</button>
       </div>
     </div>
-    <div class="set-row">
+    <div class="set-group">
       <span class="set-label">版式</span>
       <div class="set-opts" id="spreadOpts">
         <button type="button" data-spread="single">单页</button>
@@ -99,22 +111,16 @@
         <button type="button" data-spread="double">双页</button>
       </div>
     </div>
-    <div class="set-row">
-      <span class="set-label">主题</span>
-      <div class="set-opts" id="themeOpts">
-        <button type="button" data-theme="light" class="theme-swatch swatch-light" title="亮色" aria-label="亮色"></button>
-        <button type="button" data-theme="sepia" class="theme-swatch swatch-sepia" title="棕褐" aria-label="棕褐"></button>
-        <button type="button" data-theme="gray" class="theme-swatch swatch-gray" title="浅灰" aria-label="浅灰"></button>
-        <button type="button" data-theme="dark" class="theme-swatch swatch-dark" title="深色" aria-label="深色"></button>
+    <div class="set-group">
+      <div class="spacing-head">
+        <span class="set-label">文字间距</span>
+        <span id="spacingState" class="spacing-state">关</span>
       </div>
-    </div>
-    <div class="set-row">
-      <span class="set-label">文字间距</span>
-      <div class="set-opts spacing-opts">
+      <div class="spacing-opts">
         <button id="spacingToggle" type="button" class="switch" role="switch" aria-checked="false" aria-label="文字间距" title="增加字距和词距，改善阅读流畅度">
           <span class="switch-knob"></span>
         </button>
-        <span id="spacingState" class="set-value spacing-state">关</span>
+        <span class="set-hint">增加间距可改善阅读的流畅度</span>
       </div>
     </div>
     <button id="resetSettingsBtn" type="button" class="panel-action reset-action">恢复默认阅读设置</button>

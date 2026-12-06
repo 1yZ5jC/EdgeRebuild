@@ -91,6 +91,14 @@
       两个预览按钮改为状态箭头：收起 `E70D`、展开 `E70E`，ToolTip/UIA Name 同步切换。
       Debug|x86 构建通过，UI 效果由用户实测确认；实现与退路记录见
       `docs/preview-strip-animation-research.md`。
+- [x] R4-3e EPUB 双页跨章拼页 + EdgeHTML 修复（2026-12-06，用户实测通过）：
+      双页模式把相邻 section 的 view 追加/前置到同一滚动容器，裁掉 `forceEvenPages`
+      补出的章末空白页并用内容页数对齐，最多保留 6 个 view，章节间可连续前后翻。
+      EdgeHTML 下显式 `view.show()` 显示新追加的 iframe；改用文本节点 `Range` 定位真实
+      内容页数，避免 `textWidth()` 把空白列计入后把下一章推出视口；view 坐标改用
+      `getBoundingClientRect()` 计算。`Ctrl+Shift+D` 可在状态栏显示拼页诊断。
+      已验证 Chromium 100%/200% 连续前后翻、`many.epub` 20 章往返、单页/双页与设置
+      面板开合；`Debug|x86` 构建通过，单测 93/93；EdgeHTML 由用户实测通过。
 - [-] R4-4 暂缓：PDF 朗读、Sweep 重命名/共享整组/首次引导动画、经典皮肤、扩展体系/独立 PDF 进程
       （原因：成本/收益不匹配，或与现有 WebView2/pdf.js 架构冲突）
 - [x] R4-5 Tab Sweep 决策（2026-11-14）：选择产品化“已搁置”抽屉，不做当前标签列表；
