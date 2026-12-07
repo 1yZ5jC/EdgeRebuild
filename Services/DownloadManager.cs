@@ -175,6 +175,7 @@ namespace EdgeRebuild.Services
                     if (fal.ContainsItem(_downloadFolderToken))
                     {
                         _resolvedDownloadFolder = await fal.GetFolderAsync(_downloadFolderToken);
+                        Services.Diagnostics.Log($"[下载目录] 使用 FAL 授权目录: {_resolvedDownloadFolder.Path}");
                         return _resolvedDownloadFolder;
                     }
                 }
@@ -185,6 +186,7 @@ namespace EdgeRebuild.Services
                 try
                 {
                     _resolvedDownloadFolder = await StorageFolder.GetFolderFromPathAsync(_customDownloadPath);
+                    Services.Diagnostics.Log($"[下载目录] 使用自定义路径: {_resolvedDownloadFolder.Path}");
                     return _resolvedDownloadFolder;
                 }
                 catch (Exception ex) { Services.Diagnostics.Log($"[下载目录] 自定义路径失败 ({_customDownloadPath}): {ex.Message}"); }
@@ -199,6 +201,7 @@ namespace EdgeRebuild.Services
                 if (!string.IsNullOrEmpty(realPath) && System.IO.Directory.Exists(realPath))
                 {
                     _resolvedDownloadFolder = await StorageFolder.GetFolderFromPathAsync(realPath);
+                    Services.Diagnostics.Log($"[下载目录] 使用系统下载目录: {_resolvedDownloadFolder.Path}");
                     return _resolvedDownloadFolder;
                 }
                 Services.Diagnostics.Log($"[下载目录] UserDataPaths 结果为空或不存在: '{realPath}'");
@@ -233,7 +236,7 @@ namespace EdgeRebuild.Services
                 _fallbackToastShown = true;
                 try { ShowToastOnUIThread("系统下载目录不可用，文件将保存到应用数据目录"); } catch { }
             }
-            Services.Diagnostics.Log("[下载目录] 回退应用私有目录 Downloads");
+            Services.Diagnostics.Log("[下载目录] 回退应用私有目录 Downloads（系统下载目录不可访问；请检查 Windows 设置 → 隐私 → 文件系统 → EdgeRebuild 是否已开启）");
             _resolvedDownloadFolder = await ApplicationData.Current.LocalFolder.CreateFolderAsync("Downloads", CreationCollisionOption.OpenIfExists);
             return _resolvedDownloadFolder;
         }

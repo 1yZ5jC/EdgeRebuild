@@ -75,6 +75,10 @@ namespace EdgeRebuild.Services
                 if (selectedFolder == null) return;
                 string token = Guid.NewGuid().ToString();
                 StorageApplicationPermissions.FutureAccessList.AddOrReplace(token, selectedFolder);
+                // 让本次选择成为后续下载的默认目录，并把 token 持久化；否则重启后
+                // 只剩路径、没有目录授权，会回退到应用私有 Downloads。
+                await SettingsManager.SetAsync("DownloadFolderToken", token);
+                await SettingsManager.SetAsync("DownloadFolder", selectedFolder.Path);
                 DownloadManager.SetCustomDownloadPath(selectedFolder.Path, token);
 
                 await DownloadViaHiddenWebViewAsync(url, selectedFolder, safeName);

@@ -458,9 +458,10 @@ namespace EdgeRebuild
                     _defaultEngine = (engineSetting == "WebView2") ? EngineType.WebView2 : EngineType.EdgeHtml;
 
                 string? downloadPath = await SettingsManager.GetAsync("DownloadFolder");
+                string? downloadToken = await SettingsManager.GetAsync("DownloadFolderToken");
                 if (!string.IsNullOrEmpty(downloadPath))
                 {
-                    DownloadManager.SetCustomDownloadPath(downloadPath);
+                    DownloadManager.SetCustomDownloadPath(downloadPath, downloadToken);
                 }
 
                 // 自定义路径可能刚变更：先刷新系统目录探测结果，再确保下载记录已加载。
@@ -3698,7 +3699,12 @@ namespace EdgeRebuild
                         _defaultEngine = (newValue == "WebView2") ? EngineType.WebView2 : EngineType.EdgeHtml;
                         break;
                     case "DownloadFolder":
-                        DownloadManager.SetCustomDownloadPath(newValue);
+                    case "DownloadFolderToken":
+                        // 路径和 FAL token 分开保存；任一变化都按缓存中的完整组合重建，
+                        // 否则只带路径会把浏览选择得到的目录访问权限清掉。
+                        DownloadManager.SetCustomDownloadPath(
+                            SettingsManager.GetCached("DownloadFolder") ?? "",
+                            SettingsManager.GetCached("DownloadFolderToken"));
                         break;
                     case "ShowFavoritesBar":
                         ShowFavoritesBar(newValue == "True" || newValue == "true");

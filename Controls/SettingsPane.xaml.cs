@@ -134,11 +134,15 @@ namespace EdgeRebuild.Controls
                 {
                     _currentDownloadPath = folder.Path;
                     _downloadPathBlock.Text = folder.Path;
-                    await SettingsManager.SetAsync("DownloadFolder", folder.Path);
 
+                    // token 必须先写入设置：DownloadFolder 的变更通知会读取缓存中的 token，
+                    // 只存路径会让下一次 GetDownloadFolderAsync 失去目录访问权限。
                     string token = Guid.NewGuid().ToString();
                     Windows.Storage.AccessCache.StorageApplicationPermissions.FutureAccessList.AddOrReplace(token, folder);
+                    await SettingsManager.SetAsync("DownloadFolderToken", token);
+                    await SettingsManager.SetAsync("DownloadFolder", folder.Path);
                     DownloadManager.SetCustomDownloadPath(folder.Path, token);
+                    await DownloadManager.UpdateSystemDownloadFolderAccessAsync();
                 }
             };
             pathPanel.Children.Add(_downloadPathBlock);

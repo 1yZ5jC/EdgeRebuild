@@ -145,8 +145,9 @@ namespace EdgeRebuild
                     try
                     {
                         string? downloadPath = SettingsManager.GetCached("DownloadFolder");
+                        string? downloadToken = SettingsManager.GetCached("DownloadFolderToken");
                         if (!string.IsNullOrEmpty(downloadPath))
-                            DownloadManager.SetCustomDownloadPath(downloadPath);
+                            DownloadManager.SetCustomDownloadPath(downloadPath, downloadToken);
                     }
                     catch { }
 
