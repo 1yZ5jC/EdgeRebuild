@@ -441,7 +441,7 @@ namespace EdgeRebuild
                 {
                     // 主窗口 / 原生副窗口：17763 可用的标题栏方案
                     // （ExtendViewIntoTitleBar + Window.SetTitleBar + ApplicationViewTitleBar）
-                    WindowChrome.ApplyLegacy(TitleBarDragArea, ThemeManager.IsDarkTheme);
+                    ApplyTitleBarDragArea();
                 }
 
                 SubscribeWindowSizeChanged();
@@ -3327,7 +3327,9 @@ namespace EdgeRebuild
             this.Resources["TabInactiveBackgroundBrush"] = colors.TabInactiveBackground;
             this.Resources["TabHoverBackgroundBrush"] = colors.TabHoverBackground;
 
-            TabBarBorder.Background = colors.ToolbarBackground;
+            // 标签条背景由下层 TitleBarHost 提供，TabBarBorder 不设 Brush，避免整行
+            // 参与命中测试；窗口拖拽由标签栏内部右侧的 TitleBarDragArea 负责。
+            TabBarBorder.Background = null;
             VerticalTabSidebar.Background = _isVerticalTabs
                 ? new SolidColorBrush(Colors.Transparent)
                 : colors.ToolbarBackground;
@@ -3480,6 +3482,18 @@ namespace EdgeRebuild
 
         private bool _isVerticalTabs;
 
+        /// <summary>
+        /// 主窗口/CoreWindow 原生窗口没有 AppWindow，需要显式注册 Window.SetTitleBar 拖拽区。
+        /// 水平标签模式只注册标签栏右侧空白，避免系统把标签本体当成标题栏而抢占标签拖出；
+        /// 垂直标签模式标签栏隐藏，改用顶部背景层的拖拽区。
+        /// </summary>
+        private void ApplyTitleBarDragArea()
+        {
+            if (_appWindow != null) return;   // AppWindow 副窗口使用系统标题栏拖拽
+            var dragArea = _isVerticalTabs ? TitleBarHostDragArea : TitleBarDragArea;
+            WindowChrome.ApplyLegacy(dragArea, ThemeManager.IsDarkTheme);
+        }
+
         private async void ToggleVerticalTabs()
         {
             _isVerticalTabs = !_isVerticalTabs;
@@ -3530,6 +3544,7 @@ namespace EdgeRebuild
                     _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, AlignPreviewStripToTabs);
                 }
             }
+            if (_isLoaded) ApplyTitleBarDragArea();
             UpdatePaneWidths();
         }
 
