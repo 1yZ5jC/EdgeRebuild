@@ -1,9 +1,8 @@
-/* EPUB 阅读器：40px 阅读栏 + 200px 侧栏 + 居中书页 + 24px 状态栏 */
+/* EPUB 阅读器：40px 阅读栏 + 200px 侧栏 + 满宽书页 + 24px 状态栏 */
 :root {
   --toolbar-h: 40px;
   --status-h: 24px;
   --panel-w: 320px;
-  --reader-column: 720px;
 
   --accent: #0078d7;
   --accent-fg: #ffffff;
@@ -121,8 +120,6 @@ body.theme-dark {
   --mark-fg: #fff;
   --mark-current-bg: #1f5f9e;
 }
-
-body.reader-both { --reader-column: 1040px; }
 
 html, body {
   margin: 0;
@@ -852,7 +849,7 @@ button {
   text-decoration: underline;
 }
 
-/* ---- 居中书页 ---- */
+/* ---- 满宽书页（铺满阅读区，不留两侧灰边） ---- */
 #stage {
   position: fixed;
   top: var(--toolbar-h);
@@ -860,8 +857,6 @@ button {
   right: 0;
   bottom: calc(var(--status-h) + 2px);
   background: var(--viewer-bg);
-  display: flex;
-  justify-content: center;
   overflow: hidden;
   z-index: 0;
 }
@@ -871,10 +866,8 @@ button {
 #viewer {
   position: relative;
   width: 100%;
-  max-width: var(--reader-column);
   height: 100%;
   background: var(--page-bg);
-  box-shadow: 0 2px 14px var(--page-shadow);
   overflow: hidden;
 }
 
