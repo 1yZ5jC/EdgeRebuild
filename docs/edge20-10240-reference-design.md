@@ -420,7 +420,7 @@ version, showFavoritesBar, theme, startupMode/startupPageKind(startupUrl/startup
 | 3 | 收藏夹栏(44px) | §6.1 favorites-bar + §7 favorites 文件夹 | 工具栏下方常驻行,显示收藏夹栏文件夹(参考特殊文件夹名 `"favorites-bar"`),溢出为文件夹菜单 | 进行中 |
 | 4 | 空地址栏「热门站点」建议 | §7.1 空查询→搜索提供程序主页 | ToolbarControl 建议下拉增加空态:当前搜索引擎主页 + 快速站点 | 进行中 |
 | 5 | InPrivate 窗口 + 徽章 | §6.2 InPrivate 视觉 + §7.3 页面 | 独立窗口模式:标签条 InPrivate 徽章、地址栏淡入(聚焦才显示)、InPrivate 起始页、不写入历史/会话 | 进行中 |
-| 6 | 下载栏状态机 | §7.6 | 底部常驻栏:下载中「X / Y - Z%」/已暂停/失败 + 操作按钮 | 未开始 |
+| 6 | 下载栏状态机 | §7.6 | 底部常驻栏:下载中「X / Y - Z%」/已暂停/失败 + 操作按钮 | 已实施（2026-12-07，用户实测通过） |
 | 7 | Web 便笺实时绘制 | §7.5 | 页面实时画布(高亮 multiply 0.58、紫色便笺模式),优于现有截图批注方案,属大型改造 | 未开始 |
 | 8 | 设置 Schema 对齐 | §7.7 | cookiePolicy / 受保护媒体 / 预测 / SmartScreen / 搜索建议开关 → 补 `WebResourceRequested` 钩子 | 未开始 |
 | 9 | 收藏导入 | §4.3 | Chromium/IE/Firefox 导入(UWP 走文件选择器) | 未开始 |

@@ -1,0 +1,149 @@
+<UserControl
+    x:Class="EdgeRebuild.Controls.DownloadBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    IsTabStop="False"
+    MaxWidth="960"
+    HorizontalAlignment="Stretch"
+    VerticalAlignment="Bottom"
+    Visibility="Collapsed"
+    Opacity="0"
+    RenderTransformOrigin="0.5,1">
+
+    <UserControl.RenderTransform>
+        <TranslateTransform x:Name="SlideTransform" Y="72"/>
+    </UserControl.RenderTransform>
+
+    <UserControl.Resources>
+        <!-- 下载栏的悬停底色随时切换浅色/深色主题；保留笔刷实例，样式引用即可同步更新。 -->
+        <SolidColorBrush x:Key="DownloadBarHoverBrush" Color="#14000000"/>
+        <SolidColorBrush x:Key="DownloadBarPressedBrush" Color="#28000000"/>
+
+        <Style x:Key="DownloadBarActionButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#FF000000"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal"/>
+                                    <VisualState x:Name="PointerOver">
+                                        <Storyboard>
+                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ButtonBackground"
+                                                                           Storyboard.TargetProperty="Background">
+                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource DownloadBarHoverBrush}"/>
+                                            </ObjectAnimationUsingKeyFrames>
+                                        </Storyboard>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <Storyboard>
+                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ButtonBackground"
+                                                                           Storyboard.TargetProperty="Background">
+                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource DownloadBarPressedBrush}"/>
+                                            </ObjectAnimationUsingKeyFrames>
+                                        </Storyboard>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <Storyboard>
+                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ButtonBackground"
+                                                                           Storyboard.TargetProperty="Opacity">
+                                                <DiscreteObjectKeyFrame KeyTime="0" Value="0.4"/>
+                                            </ObjectAnimationUsingKeyFrames>
+                                        </Storyboard>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Border x:Name="ButtonBackground" Background="{TemplateBinding Background}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Padding="{TemplateBinding Padding}"/>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DownloadBarIconButtonStyle" TargetType="Button"
+               BasedOn="{StaticResource DownloadBarActionButtonStyle}">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+    </UserControl.Resources>
+
+    <!-- 旧版 Edge 下载栏：底部居中、最大 960 宽、顶部 2px 强调色。 -->
+    <Border x:Name="BarBorder" Height="62" Background="#F2F2F2"
+            BorderBrush="#0078D7" BorderThickness="0,2,0,0">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="2"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="16,0,8,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <FontIcon x:Name="DownloadGlyph" Grid.Column="0" Glyph="&#xE896;"
+                          FontFamily="Segoe MDL2 Assets" FontSize="22"
+                          VerticalAlignment="Center" Margin="0,0,12,0"
+                          IsHitTestVisible="False"/>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock x:Name="FileNameText" FontSize="14" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                    <TextBlock x:Name="StatusText" FontSize="12" Margin="0,1,0,0"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                </StackPanel>
+
+                <StackPanel x:Name="ActionButtons" Grid.Column="2" Orientation="Horizontal"
+                            Spacing="2" VerticalAlignment="Center">
+                    <Button x:Name="PauseResumeBtn" Style="{StaticResource DownloadBarActionButtonStyle}"
+                            Visibility="Collapsed" Click="PauseResumeBtn_Click"
+                            AutomationProperties.Name="暂停下载"/>
+                    <Button x:Name="CancelBtn" Content="取消" Style="{StaticResource DownloadBarActionButtonStyle}"
+                            Visibility="Collapsed" Click="CancelBtn_Click"
+                            AutomationProperties.Name="取消下载"/>
+                    <Button x:Name="RetryBtn" Content="重试" Style="{StaticResource DownloadBarActionButtonStyle}"
+                            Visibility="Collapsed" Click="RetryBtn_Click"
+                            AutomationProperties.Name="重试下载"/>
+                    <Button x:Name="OpenBtn" Content="打开" Style="{StaticResource DownloadBarActionButtonStyle}"
+                            Visibility="Collapsed" Click="OpenBtn_Click"
+                            AutomationProperties.Name="打开下载的文件"/>
+                    <Button x:Name="ViewDownloadsBtn" Content="查看下载"
+                            Style="{StaticResource DownloadBarActionButtonStyle}"
+                            Click="ViewDownloadsBtn_Click"
+                            AutomationProperties.Name="打开下载列表"/>
+                </StackPanel>
+
+                <Button x:Name="CloseBtn" Grid.Column="3"
+                        Style="{StaticResource DownloadBarIconButtonStyle}"
+                        Content="&#xE711;" Click="CloseBtn_Click"
+                        ToolTipService.ToolTip="关闭提示（下载继续）"
+                        AutomationProperties.Name="关闭下载提示"/>
+            </Grid>
+
+            <ProgressBar x:Name="DownloadProgress" Grid.Row="1" Height="2"
+                         Minimum="0" Maximum="100" Value="0"
+                         VerticalAlignment="Bottom" Background="Transparent"
+                         BorderThickness="0" Padding="0" IsHitTestVisible="False"/>
+        </Grid>
+    </Border>
+</UserControl>

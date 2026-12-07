@@ -110,19 +110,37 @@ namespace EdgeRebuild.Services
         public void Pause()
         {
             if (WebViewOperation == null || Status != DownloadStatus.Downloading) return;
-            try { WebViewOperation.Pause(); Status = DownloadStatus.Paused; } catch { }
+            try
+            {
+                WebViewOperation.Pause();
+                Status = DownloadStatus.Paused;
+                DownloadManager.NotifyStatusChanged(this);
+            }
+            catch { }
         }
 
         public void Resume()
         {
             if (WebViewOperation == null || Status != DownloadStatus.Paused) return;
-            try { WebViewOperation.Resume(); Status = DownloadStatus.Downloading; } catch { }
+            try
+            {
+                WebViewOperation.Resume();
+                Status = DownloadStatus.Downloading;
+                DownloadManager.NotifyStatusChanged(this);
+            }
+            catch { }
         }
 
         public void Cancel()
         {
             if (WebViewOperation == null) return;
-            try { WebViewOperation.Cancel(); Status = DownloadStatus.Cancelled; } catch { }
+            try
+            {
+                WebViewOperation.Cancel();
+                Status = DownloadStatus.Cancelled;
+                DownloadManager.NotifyStatusChanged(this);
+            }
+            catch { }
         }
 
         public void Retry() => DownloadManager.OnRetryRequested(this);
@@ -131,6 +149,7 @@ namespace EdgeRebuild.Services
     public static class DownloadManager
     {
         public static ObservableCollection<DownloadItem> Downloads { get; } = new ObservableCollection<DownloadItem>();
+        public static event Action<DownloadItem>? DownloadStarted;
         public static event Action<DownloadItem>? DownloadProgressChanged;
         public static event Action<DownloadItem>? DownloadStatusChanged;
         public static event Action<DownloadItem>? RetryDownloadRequested;
@@ -328,6 +347,9 @@ namespace EdgeRebuild.Services
             };
             await SaveDownloadAsync(item);
             Downloads.Insert(0, item);
+            // 提示条只关心“新下载开始”这一时刻；进度与状态另有事件。
+            // 不能让 UI 订阅者的异常打断真正的下载流程。
+            try { DownloadStarted?.Invoke(item); } catch { }
             return item;
         }
 
@@ -344,6 +366,11 @@ namespace EdgeRebuild.Services
         {
             var op = item.WebViewOperation;
             if (op == null) return;
+
+            // WebViewOperation 是在 AddAsync 之后才挂上的；立即通知一次，
+            // 让下载条从“准备下载”切换出暂停/取消按钮，而不必等首个进度事件。
+            try { DownloadProgressChanged?.Invoke(item); } catch { }
+
             op.BytesReceivedChanged += (_, _) =>
             {
                 if (op.TotalBytesToReceive > 0)
@@ -420,6 +447,9 @@ namespace EdgeRebuild.Services
         }
 
         public static void OnRetryRequested(DownloadItem item) => RetryDownloadRequested?.Invoke(item);
+
+        /// <summary>暂停/继续/取消由 DownloadItem 主动改状态时，通知所有视图刷新。</summary>
+        internal static void NotifyStatusChanged(DownloadItem item) => DownloadStatusChanged?.Invoke(item);
 
         public static void ClearCompleted()
         {

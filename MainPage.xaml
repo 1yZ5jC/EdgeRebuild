@@ -471,7 +471,9 @@
             <SplitView x:Name="HubSplitView" DisplayMode="Overlay"
                        OpenPaneLength="520" PanePlacement="Right"
                        PaneBackground="{StaticResource ToolbarAcrylicBrush}"
-                       PaneOpening="HubSplitView_PaneOpening">
+                       PaneOpening="HubSplitView_PaneOpening"
+                       PaneOpened="HubSplitView_PaneOpened"
+                       PaneClosed="HubSplitView_PaneClosed">
                 <SplitView.Pane>
                     <controls:HubPane x:Name="hubPane"
                                       NavigateRequested="HubPane_NavigateRequested"
@@ -488,7 +490,9 @@
                        OpenPaneLength="520" PanePlacement="Right"
                        PaneBackground="{StaticResource ToolbarAcrylicBrush}"
                        Canvas.ZIndex="60"
-                       PaneOpening="SettingsSplitView_PaneOpening">
+                       PaneOpening="SettingsSplitView_PaneOpening"
+                       PaneOpened="SettingsSplitView_PaneOpened"
+                       PaneClosed="SettingsSplitView_PaneClosed">
                 <SplitView.Content>
                     <Grid Background="Transparent" IsHitTestVisible="False"/>
                 </SplitView.Content>
@@ -581,6 +585,18 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+        </Grid>
+
+        <!-- 下载提示条（参考旧版 Edge 底部下载栏）：悬浮在网页底部，Hub/设置面板
+             打开时向左让位；下载完成或用户关闭后不再自动弹出。 -->
+        <Grid x:Name="DownloadBarHost" Grid.Row="4" Grid.Column="1"
+              VerticalAlignment="Bottom" Margin="0,0,0,12"
+              Canvas.ZIndex="90">
+            <controls:DownloadBar x:Name="downloadBarControl"
+                                  Margin="12,0"
+                                  ViewDownloadsRequested="DownloadBar_ViewDownloadsRequested"
+                                  DisplayedChanged="DownloadBar_DisplayedChanged"
+                                  ItemStateChanged="DownloadBar_ItemStateChanged"/>
         </Grid>
 
         <Canvas x:Name="DragCanvas" Grid.RowSpan="5" Background="Transparent"

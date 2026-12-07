@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -216,9 +217,11 @@ namespace EdgeRebuild
 
         private void CleanupStaticEvents()
         {
+            DownloadManager.DownloadStarted -= OnDownloadStarted;
             DownloadManager.DownloadProgressChanged -= OnDownloadProgress;
             DownloadManager.DownloadStatusChanged -= OnDownloadStatusChanged;
             DownloadManager.RetryDownloadRequested -= OnRetryDownloadRequested;
+            DownloadManager.Downloads.CollectionChanged -= OnDownloadsCollectionChanged;
             EdgeHtmlTab.DownloadRequested -= OnEdgeHtmlDownloadRequested;
             SettingsManager.SettingChanged -= OnSettingChanged;
             FavoritesManager.Instance.Changed -= OnFavoritesChanged;
@@ -448,6 +451,7 @@ namespace EdgeRebuild
 
                 ThemeManager.ThemeChanged += OnThemeChanged;
                 ApplyTheme();
+                UpdateDownloadBarInsets();
 
                 // ---- 加载设置 ----
                 string? askSetting = await SettingsManager.GetAsync("AskBeforeDownload");
@@ -468,9 +472,11 @@ namespace EdgeRebuild
                 await DownloadManager.UpdateSystemDownloadFolderAccessAsync();
                 await DownloadManager.EnsureLoadedAsync();
 
+                DownloadManager.DownloadStarted += OnDownloadStarted;
                 DownloadManager.DownloadProgressChanged += OnDownloadProgress;
                 DownloadManager.DownloadStatusChanged += OnDownloadStatusChanged;
                 DownloadManager.RetryDownloadRequested += OnRetryDownloadRequested;
+                DownloadManager.Downloads.CollectionChanged += OnDownloadsCollectionChanged;
                 EdgeHtmlTab.DownloadRequested += OnEdgeHtmlDownloadRequested;
                 SettingsManager.SettingChanged += OnSettingChanged;
 
@@ -2175,14 +2181,24 @@ namespace EdgeRebuild
             CloseSweptTabsPane(false);
             // 面板打开后把焦点移入 Hub，键盘用户可直接用方向键切换分区、Esc 关闭。
             _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, () => hubPane.FocusInitial());
+            _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, () => UpdateDownloadBarInsets());
         }
+
+        private void HubSplitView_PaneOpened(object sender, object args) => UpdateDownloadBarInsets();
+
+        private void HubSplitView_PaneClosed(object sender, object args) => UpdateDownloadBarInsets();
 
         private void SettingsSplitView_PaneOpening(object sender, object args)
         {
             CloseSweptTabsPane(false);
             // 设置面板首次打开时才读设置（启动时隐藏，避免约 20 次查询与下载目录探测）。
             _ = SettingsPaneControl.EnsureLoadedAsync();
+            _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, () => UpdateDownloadBarInsets());
         }
+
+        private void SettingsSplitView_PaneOpened(object sender, object args) => UpdateDownloadBarInsets();
+
+        private void SettingsSplitView_PaneClosed(object sender, object args) => UpdateDownloadBarInsets();
 
         private void ContentHost_SizeChanged(object sender, SizeChangedEventArgs e)
         {
@@ -3169,6 +3185,9 @@ namespace EdgeRebuild
             }
             if (Math.Abs(SettingsSplitView.OpenPaneLength - paneWidth) > 0.5)
                 SettingsSplitView.OpenPaneLength = paneWidth;
+
+            if (HubSplitView.IsPaneOpen || SettingsSplitView.IsPaneOpen)
+                UpdateDownloadBarInsets();
         }
 
         // 真·多视图：每个窗口拥有独立 CoreWindow/XamlRoot。
@@ -3398,6 +3417,9 @@ namespace EdgeRebuild
             ReadAloudPauseBtn.Foreground = colors.ForegroundBrush;
             ReadAloudStopBtn.Foreground = colors.ForegroundBrush;
             ReadAloudCloseBtn.Foreground = colors.ForegroundBrush;
+
+            downloadBarControl.ApplyTheme(colors.ToolbarBackground, colors.ForegroundBrush,
+                colors.MutedForegroundBrush, colors.AccentBrush, isDark);
 
             _tabManager?.UpdateTheme(colors);
 
@@ -4281,14 +4303,91 @@ namespace EdgeRebuild
         }
 
         // ---- 下载事件 ----
+        private void OnDownloadStarted(DownloadItem item)
+        {
+            // 多窗口：让下载发起时处于前台的窗口显示提示条，避免每个窗口都弹一条。
+            if (WindowManager.ActiveSlot != _sessionSlot) return;
+            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                downloadBarControl.ShowFor(item);
+                UpdateReadAloudBarPosition();
+            });
+        }
+
         private void OnDownloadProgress(DownloadItem item) =>
-            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => hubPane.UpdateDownloadItem(item));
+            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                hubPane.UpdateDownloadItem(item);
+                downloadBarControl.UpdateDownload(item);
+            });
 
         private void OnDownloadStatusChanged(DownloadItem item) =>
-            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => hubPane.UpdateDownloadItem(item));
+            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                hubPane.UpdateDownloadItem(item);
+                downloadBarControl.UpdateDownload(item);
+            });
+
+        private void OnDownloadsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                if (e.Action == NotifyCollectionChangedAction.Reset)
+                {
+                    downloadBarControl.Reset();
+                    UpdateReadAloudBarPosition();
+                    return;
+                }
+
+                if (e.OldItems == null) return;
+                foreach (object oldItem in e.OldItems)
+                {
+                    if (oldItem is DownloadItem item)
+                        downloadBarControl.HideFor(item);
+                }
+                UpdateReadAloudBarPosition();
+            });
+        }
+
+        private void DownloadBar_DisplayedChanged(object sender, EventArgs e)
+            => UpdateReadAloudBarPosition();
+
+        private void DownloadBar_ItemStateChanged(object sender, EventArgs e)
+        {
+            if (downloadBarControl.CurrentItem is DownloadItem item)
+                hubPane.UpdateDownloadItem(item);
+        }
+
+        private void DownloadBar_ViewDownloadsRequested(object sender, EventArgs e)
+        {
+            SetTabPreviewStripOpen(false);
+            HubSplitView.IsPaneOpen = true;
+            hubPane.ShowDownloads();
+        }
+
+        private void UpdateReadAloudBarPosition()
+        {
+            // 朗读控制浮层原本距底 20px；下载条出现时上移，避免两层叠在一起。
+            ReadAloudBar.Margin = new Thickness(0, 0, 0,
+                downloadBarControl.IsDisplayed ? 92 : 20);
+        }
+
+        private void UpdateDownloadBarInsets()
+        {
+            // Hub/设置面板从右侧覆盖内容时，下载条整体左移，保持完整可见。
+            double paneWidth = 0;
+            if (HubSplitView.IsPaneOpen)
+                paneWidth = Math.Max(paneWidth, HubSplitView.OpenPaneLength);
+            if (SettingsSplitView.IsPaneOpen)
+                paneWidth = Math.Max(paneWidth, SettingsSplitView.OpenPaneLength);
+
+            DownloadBarHost.Margin = new Thickness(0, 0, paneWidth, 12);
+        }
 
         private async void OnRetryDownloadRequested(DownloadItem item)
         {
+            // 静态事件会被每个窗口订阅；只让当前窗口执行重试，避免多窗口重复下载。
+            if (WindowManager.ActiveSlot != _sessionSlot) return;
             await _downloadCoordinator.RetryDownload(item);
         }
 
